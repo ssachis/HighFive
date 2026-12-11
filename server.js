@@ -39,6 +39,9 @@ async function fetchText(url, ms = 12000) {
 function normUrl(u) {
   u = String(u || '').trim();
   if (!u) throw new Error('No URL');
+  const map = Object.fromEntries((process.env.HIGHFIVE_MOCK_HOSTS || '').split(',').filter(Boolean).map(x => x.split('=')));
+  const bare = u.replace(/^https?:\/\//i, '').replace(/^www\./, '').split('/')[0];
+  if (map[bare]) u = 'http://' + map[bare] + '/'; // dev-only: point a domain at a local mock
   if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
   return new URL(u);
 }
@@ -257,6 +260,127 @@ function offlineAgent(p, question, sites) {
   return { persona: p, choice: pick, confidence: Math.min(95, Math.round(40 + (best?.sc || 0) * 5)), reasons, missing };
 }
 
+
+// ---------- RANK: are you FOUND in AI answers? (AI with live web search) ----------
+const SEARCH_MODEL = process.env.OPENAI_SEARCH_MODEL || 'gpt-4.1-mini';
+const NOT_BRANDS = new Set(['amazon.com','reddit.com','youtube.com','wikipedia.org','forbes.com','nytimes.com','medium.com','quora.com','g2.com','capterra.com','linkedin.com','facebook.com','instagram.com','tiktok.com','x.com','twitter.com','google.com','apple.com','producthunt.com','trustpilot.com','walmart.com','target.com','ebay.com','bbc.co.uk','theverge.com','techcrunch.com']);
+function rootDomain(h) {
+  h = String(h || '').toLowerCase().replace(/^https?:\/\//, '').split('/')[0].replace(/^www\./, '').replace(/:\d+$/, '');
+  const p = h.split('.');
+  if (p.length > 2 && /^(co|com|org|net|ac)$/.test(p[p.length - 2])) return p.slice(-3).join('.');
+  return p.slice(-2).join('.');
+}
+
+async function genQuestions(question, n) {
+  if (n <= 1) return [question];
+  try {
+    const out = await llmJSON('You write realistic questions shoppers type into AI assistants. Return JSON {"questions": [...]}.',
+      `Write ${n - 1} different ways real customers would ask an AI for a recommendation in the same category as: "${question}". Vary need, budget and wording. Do not name any brand.`);
+    return [question, ...(out.questions || []).slice(0, n - 1)];
+  } catch (_) { return [question]; }
+}
+
+const RANK_INSTRUCTIONS = 'You are an AI shopping assistant. Use web search. Answer the user, recommending the best specific brands or products (up to 5, best first). On the very last line write exactly: BRANDS: Name | domain.com; Name | domain.com (in the order you recommended them).';
+async function searchAnswer(q) {
+  if (PROVIDER === 'openai') {
+    const r = await fetch('https://api.openai.com/v1/responses', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${OPENAI_KEY}` },
+      body: JSON.stringify({ model: SEARCH_MODEL, tools: [{ type: 'web_search' }], instructions: RANK_INSTRUCTIONS, input: q }),
+    });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error?.message || 'OpenAI error');
+    let text = j.output_text || ''; const cites = [];
+    for (const o of j.output || []) for (const c of o.content || []) {
+      if (c.text && !j.output_text) text += c.text;
+      for (const a of c.annotations || []) if (a.url) cites.push(a.url);
+    }
+    return { text, cites };
+  }
+  if (PROVIDER === 'anthropic') {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': ANTHROPIC_KEY, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({ model: ANTHROPIC_MODEL, max_tokens: 1200, system: RANK_INSTRUCTIONS,
+        tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 2 }], messages: [{ role: 'user', content: q }] }),
+    });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error?.message || 'Anthropic error');
+    let text = ''; const cites = [];
+    for (const c of j.content || []) {
+      if (c.type === 'text') { text += c.text; for (const a of c.citations || []) if (a.url) cites.push(a.url); }
+      if (c.type === 'web_search_tool_result') for (const x of c.content || []) if (x.url) cites.push(x.url);
+    }
+    return { text, cites };
+  }
+  throw new Error('offline');
+}
+
+function parseBrands(text) {
+  const line = (text.match(/BRANDS:\s*(.+)\s*$/im) || [])[1] || '';
+  return line.split(';').map(x => x.split('|').map(y => y.trim())).filter(x => x[0])
+    .map(([name, dom]) => ({ name: name.replace(/\*+/g, ''), domain: rootDomain(dom || '') }))
+    .filter(b => b.domain && b.domain.includes('.') && !NOT_BRANDS.has(b.domain));
+}
+
+const jobs = new Map();
+function startRank({ question, you, total = 100 }) {
+  const id = Math.random().toString(36).slice(2, 10);
+  const youDomain = rootDomain(you);
+  const job = { id, question, youDomain, total, done: 0, failed: 0, answers: [], questions: [], status: 'running', startedAt: Date.now() };
+  jobs.set(id, job);
+  (async () => {
+    try {
+      if (PROVIDER === 'offline' && !process.env.HIGHFIVE_MOCK) throw new Error('Rank needs an API key: it asks real AI models with live web search. Add OPENAI_API_KEY or ANTHROPIC_API_KEY to .env');
+      const perQ = 5, nq = Math.max(1, Math.round(total / perQ));
+      job.questions = process.env.HIGHFIVE_MOCK ? mockQuestions(question, nq) : await genQuestions(question, nq);
+      job.total = job.questions.length * perQ;
+      const tasks = job.questions.flatMap(q => Array.from({ length: perQ }, () => q));
+      let i = 0;
+      await Promise.all(Array.from({ length: 8 }, async () => {
+        while (i < tasks.length) {
+          const q = tasks[i++];
+          try {
+            const a = process.env.HIGHFIVE_MOCK ? await mockAnswer(youDomain) : await searchAnswer(q);
+            job.answers.push({ q, brands: parseBrands(a.text), cites: a.cites.map(rootDomain) });
+          } catch (e) { job.failed++; job.lastError = String(e.message || e).slice(0, 160); }
+          job.done++;
+        }
+      }));
+      job.status = 'done';
+    } catch (e) { job.status = 'error'; job.error = String(e.message || e); }
+  })();
+  return job;
+}
+
+function summarize(job) {
+  const n = job.answers.length || 1; const agg = {};
+  for (const a of job.answers) {
+    const seen = new Set();
+    a.brands.forEach((b, pos) => {
+      if (seen.has(b.domain)) return; seen.add(b.domain);
+      const x = agg[b.domain] ||= { domain: b.domain, names: {}, mentions: 0, top: 0, posSum: 0, cited: 0 };
+      x.mentions++; x.posSum += pos + 1; if (pos === 0) x.top++; x.names[b.name] = (x.names[b.name] || 0) + 1;
+    });
+    for (const d of new Set(a.cites)) if (agg[d]) agg[d].cited++;
+  }
+  const rows = Object.values(agg).map(x => ({ domain: x.domain, name: Object.entries(x.names).sort((a, b) => b[1] - a[1])[0][0],
+    mentionRate: x.mentions / n, topRate: x.top / n, avgPos: +(x.posSum / x.mentions).toFixed(1), cited: x.cited }))
+    .sort((a, b) => b.mentionRate - a.mentionRate || a.avgPos - b.avgPos);
+  const youRow = rows.find(r => r.domain === job.youDomain) || { domain: job.youDomain, name: job.youDomain, mentionRate: 0, topRate: 0, avgPos: null, cited: 0 };
+  const top5 = rows.filter(r => r.domain !== job.youDomain).slice(0, 5);
+  const youRank = rows.findIndex(r => r.domain === job.youDomain);
+  return { id: job.id, status: job.status, error: job.error, done: job.done, total: job.total, failed: job.failed, lastError: job.lastError,
+    questions: job.questions, top5, you: { ...youRow, rank: youRank >= 0 ? youRank + 1 : null }, brandsSeen: rows.length,
+    mode: process.env.HIGHFIVE_MOCK ? 'mock' : PROVIDER, model: PROVIDER === 'openai' ? SEARCH_MODEL : ANTHROPIC_MODEL,
+    samples: job.answers.slice(-3).map(a => ({ q: a.q, brands: a.brands.map(b => b.name) })) };
+}
+
+// Dev-only mock (HIGHFIVE_MOCK=1) so the UI can be built without spending credits. Labelled "mock" everywhere.
+function mockQuestions(q, n) { return Array.from({ length: n }, (_, i) => i ? q + ' (variant ' + i + ')' : q); }
+async function mockAnswer(you) {
+  await new Promise(r => setTimeout(r, 60 + Math.random() * 120));
+  const pool = [['vidIQ', 'vidiq.com', .8], ['TubeBuddy', 'tubebuddy.com', .7], ['Social Blade', 'socialblade.com', .45], ['Metricool', 'metricool.com', .3], ['Opus Clip', 'opus.pro', .28], ['Viewstats', 'viewstats.com', .2]];
+  const picked = pool.filter(p => Math.random() < p[2]).sort(() => Math.random() - .5);
+  return { text: 'BRANDS: ' + picked.map(p => p[0] + ' | ' + p[1]).join('; '), cites: picked.map(p => 'https://' + p[1]) };
+}
+
 // ---------- fixes ----------
 async function makeFixes({ scan: s, question, competitorGaps }) {
   const host = s.host.replace(/^www\./, '');
@@ -305,7 +429,9 @@ function body(req) { return new Promise(r => { let d = ''; req.on('data', c => d
 http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   try {
-    if (u.pathname === '/api/status') return send(res, 200, { provider: PROVIDER, model: PROVIDER === 'openai' ? OPENAI_MODEL : PROVIDER === 'anthropic' ? ANTHROPIC_MODEL : null });
+    if (u.pathname === '/api/status') return send(res, 200, { provider: PROVIDER, mock: !!process.env.HIGHFIVE_MOCK, model: PROVIDER === 'openai' ? OPENAI_MODEL : PROVIDER === 'anthropic' ? ANTHROPIC_MODEL : null });
+    if (u.pathname === '/api/rank' && req.method === 'POST') { const b = await body(req); return send(res, 200, summarize(startRank(b))); }
+    if (u.pathname.startsWith('/api/rank/')) { const j = jobs.get(u.pathname.split('/').pop()); return j ? send(res, 200, summarize(j)) : send(res, 404, { error: 'no job' }); }
     if (u.pathname === '/api/scan') return send(res, 200, await scan(u.searchParams.get('url')));
     if (u.pathname === '/api/agents' && req.method === 'POST') return send(res, 200, await runAgents(await body(req)));
     if (u.pathname === '/api/fixes' && req.method === 'POST') return send(res, 200, await makeFixes(await body(req)));

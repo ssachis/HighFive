@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Base44 app id. Empty = prototype mode (node server.js). Set it = the page calls the Base44 functions. -->
 <meta name="base44-app-id" content="">
-<title>HighFive: get picked by AI</title>
+<title>HighFive: is AI recommending you?</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -13,97 +13,120 @@
 <body>
 <header class="top">
   <div class="brand"><span class="hand">✋</span> HighFive</div>
-  <nav class="steps" id="steps">
-    <a data-step="ask" class="on">Ask</a><a data-step="shelf">Shelf</a><a data-step="compare">Compare</a><a data-step="fix">Fix</a><a data-step="prove">Prove</a>
-  </nav>
   <div class="mode" id="mode">…</div>
 </header>
 
-<main>
-  <!-- 1. ASK -->
-  <section id="ask" class="hero">
-    <p class="kicker">AI is the new shelf</p>
-    <h1>When AI shops for your customers,<br><em>does it pick you?</em></h1>
-    <p class="sub">Five AI shoppers read your site and your competitors', side by side, then choose one. Win all five and you get a high five.</p>
+<!-- BRIEF -->
+<section class="brief" id="brief">
+  <h1>Is AI recommending you,<br><em>or your competitors?</em></h1>
+  <p class="sub">We ask AI with live web search 100 times. We find the 5 brands it recommends instead of you, show you how its crawlers read each site, and fix yours.</p>
+  <form id="form" class="bar" autocomplete="off">
+    <label class="f site"><span>Your website</span><input id="you" value="waveforyou.co"></label>
+    <label class="f q"><span>What your customers ask AI</span><input id="question" value="What's a good tool to figure out why some of my YouTube Shorts do better than others?"></label>
+    <div class="f size">
+      <span>AI answers</span>
+      <div class="seg" id="size"><button type="button" data-n="20">20</button><button type="button" data-n="100" class="on">100</button></div>
+    </div>
+    <button class="go" type="submit">Find my top 5 <b>→</b></button>
+  </form>
+  <div class="presets"><span>Try</span>
+    <button type="button" data-you="waveforyou.co" data-q="What's a good tool to figure out why some of my YouTube Shorts do better than others?">Wave · our site</button>
+    <button type="button" data-you="joinoasis.com" data-q="What's the best AI teammate that works inside Slack and WhatsApp for a small team?">Oasis · judge's company</button>
+  </div>
+</section>
 
-    <form id="form" class="askcard" autocomplete="off">
-      <label class="q">
-        <span>What would your customer ask an AI?</span>
-        <input id="question" value="What's a good tool to figure out why some of my YouTube Shorts do better than others?">
-      </label>
-      <div class="row">
-        <label class="you"><span>Your site</span><input id="you" value="waveforyou.co"></label>
-        <label><span>Competitor</span><input class="comp" value="vidiq.com"></label>
-        <label><span>Competitor</span><input class="comp" value="tubebuddy.com"></label>
+<!-- WORKSPACE -->
+<section class="work" id="work" hidden>
+  <div class="split" id="split">
+    <!-- LEFT: FOUND -->
+    <div class="pane left" id="left">
+      <div class="panehead">
+        <span class="pill live">Before · live</span>
+        <h2>Found</h2>
+        <p>How AI sees you today.</p>
       </div>
-      <button class="go" type="submit"><span>Ask 5 AI shoppers</span> <b>→</b></button>
-    </form>
 
-    <div id="scanning" class="scanning" hidden></div>
-  </section>
+      <article class="card" id="rankCard">
+        <div class="cardhead"><h3>Where you rank in AI answers</h3><span class="meta" id="rankMeta"></span></div>
+        <div class="rankbig" id="rankBig"></div>
+        <div class="progress" id="rankProg"><i></i></div>
+        <ol class="board" id="board"></ol>
+      </article>
 
-  <!-- 2. SHELF -->
-  <section id="shelf" class="panel" hidden>
-    <div class="panelhead">
-      <p class="kicker" id="shelfKicker">The shelf · live sites</p>
-      <h2 id="shelfTitle">Who the AI picked</h2>
-    </div>
-    <div class="meter">
-      <div class="hands" id="hands"></div>
-      <div class="meterText"><strong id="picked">0 / 5</strong><span id="meterSub">AI shoppers picked you</span></div>
-    </div>
-    <div class="shelfrow" id="shelfRow"></div>
-    <div class="agents" id="agents"></div>
-    <div class="next"><button class="ghost" data-goto="compare">See why →</button></div>
-  </section>
+      <article class="card" id="crawlCard">
+        <div class="cardhead"><h3>Can AI crawlers read you?</h3><span class="meta">raw HTML, no JavaScript</span></div>
+        <div class="bots" id="botsL"></div>
+        <div class="browser"><div class="chrome"><i></i><i></i><i></i><span id="urlL"></span></div><pre id="viewL"></pre></div>
+        <div class="matrix" id="matrix"></div>
+      </article>
 
-  <!-- 3. COMPARE -->
-  <section id="compare" class="panel" hidden>
-    <div class="panelhead">
-      <p class="kicker">What the agents could read</p>
-      <h2>You vs. the sites that got picked</h2>
-      <p class="sub">Each row is something an AI agent looks for in a page's raw HTML. Red rows are gaps: a competitor has it and you don't.</p>
+      <article class="card" id="pickCard">
+        <div class="cardhead"><h3>Would 5 AI shoppers pick you?</h3><span class="meta" id="pickMetaL">vs. your top 5</span></div>
+        <div class="hands" id="handsL"></div>
+        <div class="agents" id="agentsL"></div>
+      </article>
     </div>
-    <div class="scores" id="scores"></div>
-    <div class="tablewrap"><table class="grid" id="grid"></table></div>
-    <div class="next"><button class="go small" id="makeFixes">Write my fixes →</button></div>
-  </section>
 
-  <!-- 4. FIX -->
-  <section id="fix" class="panel" hidden>
-    <div class="panelhead">
-      <p class="kicker">Fixes, ready to paste</p>
-      <h2>Close the gaps</h2>
-      <p class="sub">Drafted only from what's on your page. Anything we couldn't find is marked <code>[CONFIRM: …]</code>. Edit those before you ship. We never invent facts about your business.</p>
-    </div>
-    <div class="tabs" id="fixTabs"></div>
-    <div class="code">
-      <textarea id="fixText" spellcheck="false"></textarea>
-      <button class="copy" id="copyFix">Copy</button>
-    </div>
-    <p class="where" id="fixWhere"></p>
-    <div class="actions">
-      <button class="go small" id="preview">Preview: ask the 5 shoppers again with these fixes</button>
-      <button class="ghost" id="rescan">I deployed it → re-scan the live site</button>
-    </div>
-  </section>
+    <!-- HANDLE -->
+    <div class="handle" id="handle" title="Drag to compare"><span>‹ ›</span></div>
 
-  <!-- 5. PROVE -->
-  <section id="prove" class="panel" hidden>
-    <div class="panelhead">
-      <p class="kicker">Proof</p>
-      <h2>Before and after</h2>
-      <p class="sub">Every run is kept here. "Preview" means the fixes aren't live yet. "Live" means we re-read your real site.</p>
+    <!-- RIGHT: OPTIMIZED -->
+    <div class="pane right" id="right">
+      <div class="panehead">
+        <span class="pill blue" id="rightPill">After · preview</span>
+        <h2>Optimized</h2>
+        <p>The same tests, with HighFive's fixes.</p>
+      </div>
+
+      <div class="empty" id="emptyR">
+        <div class="gapsTitle">What's holding you back</div>
+        <ul class="gaps" id="gapList"></ul>
+        <button class="go" id="optimize" disabled>Optimize my site <b>→</b></button>
+        <p class="note">Fixes use only facts from your own page. Anything we can't confirm is marked [CONFIRM] for you to fill in.</p>
+      </div>
+
+      <div id="afterR" hidden>
+        <article class="card">
+          <div class="cardhead"><h3>Where you rank in AI answers</h3><span class="meta">after re-crawl</span></div>
+          <div class="pending">
+            <div class="clock">◷</div>
+            <div><b>Updates once AI search re-crawls your site</b><span>Usually a few days. HighFive re-asks the same 100 questions every week and shows you the change here.</span></div>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="cardhead"><h3>Can AI crawlers read you?</h3><span class="meta" id="scoreDelta"></span></div>
+          <div class="bots" id="botsR"></div>
+          <div class="browser"><div class="chrome"><i></i><i></i><i></i><span id="urlR"></span></div><pre id="viewR"></pre></div>
+        </article>
+
+        <article class="card">
+          <div class="cardhead"><h3>Would 5 AI shoppers pick you?</h3><span class="meta">same shoppers, same top 5</span></div>
+          <div class="hands" id="handsR"></div>
+          <div class="agents" id="agentsR"></div>
+        </article>
+
+        <article class="card fixcard">
+          <div class="cardhead"><h3>Your fixes</h3><span class="meta" id="confirmLeft"></span></div>
+          <div class="tabs" id="fixTabs"></div>
+          <div class="code"><textarea id="fixText" spellcheck="false"></textarea><button class="copy" id="copyFix">Copy</button></div>
+          <p class="where" id="fixWhere"></p>
+          <div class="actions">
+            <button class="go small" id="rerun">Re-test with my edits</button>
+            <button class="ghost" id="rescan">I shipped it → re-scan live site</button>
+          </div>
+        </article>
+      </div>
     </div>
-    <div class="timeline" id="timeline"></div>
-    <div class="honest">
-      <b>What this proves, and what it doesn't.</b> These shoppers read your live page and choose, so a better result after you deploy is a real change in whether AI <i>chooses</i> you. Whether ChatGPT search <i>finds</i> you also depends on its index re-crawling your site. That takes days, so HighFive re-checks weekly.
-    </div>
-    <div class="actions">
-      <button class="ghost" id="copyReport">Copy weekly report (for Oasis / Slack)</button>
-    </div>
+  </div>
+
+  <!-- PROOF -->
+  <section class="proof" id="proof" hidden>
+    <div class="prooftitle"><h2>Proof</h2><button class="ghost" id="copyReport">Copy weekly report for Oasis</button></div>
+    <div class="runs" id="runs"></div>
+    <p class="honest"><b>What this proves.</b> The 5 shoppers read your real page and choose. So a better result after you ship is a real change in whether AI <i>chooses</i> you. Whether AI search <i>finds</i> you also depends on its index re-crawling your site, so HighFive re-asks the same 100 questions weekly and shows the change.</p>
   </section>
-</main>
+</section>
 
 <div class="toast" id="toast"></div>
 <script src="app.js"></script>
