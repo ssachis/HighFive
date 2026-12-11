@@ -463,3 +463,8 @@ h4{font-weight:600;font-size:14px;margin-bottom:10px}
 .toggle .thumb{width:calc(50% - 4px);transform:none;transition:transform .45s cubic-bezier(.3,1.4,.5,1),background .3s}
 .toggle.isAfter .thumb{transform:translateX(100%)}
 .dright{gap:8px}
+/* v19: tooltips above the switch; first column's tooltip stays inside the card */
+.col:hover,.col:focus{z-index:6}
+.col.c0 .tip{left:0;transform:translate(0,6px)}
+.col.c0:hover .tip,.col.c0:focus .tip{transform:none}
+.chart .ctabs{z-index:3}
