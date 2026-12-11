@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Space+Grotesk:wght@600;700&display=swap">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=19">
+<link rel="stylesheet" href="style.css?v=20">
 </head>
 <body>
 <header class="top">
@@ -28,7 +28,7 @@
   <p class="sub">We ask AI with live web search up to 100 times. We find the 5 brands it recommends instead of you, show you why, and fix your site.</p>
   <form id="form" class="bar" autocomplete="off">
     <label class="f site"><span>Your website</span><input id="you" value="waveforyou.co"></label>
-    <label class="f q"><span>What your customers ask AI</span><input id="question" value="What's the best analytics tool for YouTube Shorts creators?"></label>
+    <label class="f q"><span>What your customers ask AI <em class="opt">optional</em></span><input id="question" value="" placeholder="Optional. Leave empty and we'll write the questions from your site"></label>
     <div class="f size">
       <span>AI answers</span>
       <div class="seg" id="size"><button type="button" data-n="20" class="on">20</button><button type="button" data-n="100">100</button></div>
@@ -70,6 +70,7 @@
         <div class="chead"><h3>Who AI recommends</h3><span class="meta" id="rankMeta"></span></div>
         <div class="chart" id="chart"></div>
         <ol class="board" id="board"></ol>
+        <details class="qlist" id="qList"></details>
       </div>
       <div class="card">
         <div class="chead"><h3 id="fixTitle">Why AI skips you</h3><span class="meta" id="fixMeta"></span></div>
@@ -77,7 +78,7 @@
         <div id="fixBody" hidden>
           <ul class="fixcards" id="fixCards"></ul>
           <div class="facts" id="facts"></div>
-          <div class="actions"><button class="go small" id="rerun">Re-test with my answers</button><button class="ghost" id="rescan">I updated my site → check again</button></div>
+          <div class="actions"><button class="go small" id="zipBtn">⤓ Download fixes (.zip)</button><button class="ghost" id="rerun">Re-test with my answers</button><button class="ghost" id="rescan">I updated my site → check again</button></div>
         </div>
         <button class="go wide" id="optimizeBtn">Fix my site <b>→</b></button>
       </div>
@@ -112,6 +113,6 @@
 </section>
 
 <div class="toast" id="toast"></div>
-<script src="app.js?v=18"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>

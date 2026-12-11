@@ -468,3 +468,10 @@ h4{font-weight:600;font-size:14px;margin-bottom:10px}
 .col.c0 .tip{left:0;transform:translate(0,6px)}
 .col.c0:hover .tip,.col.c0:focus .tip{transform:none}
 .chart .ctabs{z-index:3}
+/* v20 */
+.f>span .opt{font-style:normal;color:var(--faint);font-weight:400;margin-left:4px}
+.qlist{margin-top:6px;font-size:13px;color:var(--muted)}
+.qlist summary{cursor:pointer;color:var(--blue-2);font-weight:500;list-style:none}
+.qlist summary::before{content:'▸ ';}.qlist[open] summary::before{content:'▾ '}
+.qlist ol{margin:8px 0 0;padding-left:20px;line-height:1.7}
+.qlist:empty{display:none}

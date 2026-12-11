@@ -58,7 +58,8 @@ function mergeRank(parts, body, plannedTotal) {
     avgPos: a.m ? +(a.pos / a.m).toFixed(1) : null, cited: a.cited })).sort((x, y) => y.mentionRate - x.mentionRate);
   const yi = rows.findIndex(r => r.domain === youDomain);
   const you = yi >= 0 ? { ...rows[yi], rank: rows[yi].mentionRate ? yi + 1 : null } : { domain: youDomain, name: youDomain, mentionRate: 0, topRate: 0 };
-  return { status: ok.length ? 'done' : 'error', error: ok.length ? null : lastError, done, total: plannedTotal, failed, lastError,
+  const questions = [...new Set(ok.flatMap(p => p.questions || []))];
+  return { questions, status: ok.length ? 'done' : 'error', error: ok.length ? null : lastError, done, total: plannedTotal, failed, lastError,
     top5: rows.filter(r => r.domain !== youDomain).slice(0, 5), you, answered, mode: 'base44', model: 'Base44 InvokeLLM + web search' };
 }
 
@@ -165,6 +166,26 @@ function countTo(el, to, fmt = v => Math.round(v), ms = 800) {
   })(t0);
 }
 
+// No question typed? Write one from the site's own description (no AI call; Rank then writes variants of it).
+function seedQuestion(site) {
+  const brand = host(site.host).split('.')[0].toLowerCase();
+  const clean = s => s.replace(/\s+/g, ' ').trim();
+  const isBrand = p => { const n = p.toLowerCase().replace(/[^a-z0-9]/g, ''); return n && (brand.includes(n) || n.includes(brand)); };
+  // Titles usually read "Brand — what it is: more". Take the first part that isn't the brand.
+  let parts = clean(site.title || '').split(/\s[—–|-]\s|:\s/).map(clean).filter(Boolean);
+  if (parts.length > 1 && parts[0].split(' ').length <= 2) parts = parts.slice(1);
+  let what = parts.find(p => !isBrand(p) && p.split(' ').length <= 9);
+  if (!what) {
+    const d = clean(site.description || '').split(/[.!?]/)[0];
+    what = d.replace(/^\S+\s+(is|helps)\s+/i, '').split(/,|\s(that|which|for|to)\s/)[0];
+  }
+  if (!what || isBrand(what)) return `What's the best alternative to ${host(site.host)}?`;
+  what = what.replace(/^(the|a|an)\s+/i, '').replace(/^free\s+/i, '');
+  const lc = s => /^[A-Z][a-z]/.test(s) && !/^[A-Z][a-z]+[A-Z]/.test(s.split(' ')[0]) ? s.charAt(0).toLowerCase() + s.slice(1) : s;
+  if (/^(build|create|make|get|find|see|know|grow|track|turn|run|launch|design|ship|automate|manage)\b/i.test(what)) return `What's the best tool to ${lc(what)}?`;
+  return `What's the best ${lc(what)}?`;
+}
+
 // ---------- landing ----------
 $$('#size button').forEach(b => b.onclick = () => { $$('#size button').forEach(x => x.classList.remove('on')); b.classList.add('on'); S.n = +b.dataset.n; });
 $$('.presets button').forEach(b => b.onclick = () => { $('#you').value = b.dataset.you; $('#question').value = b.dataset.q; });
@@ -203,6 +224,7 @@ $('#form').onsubmit = async e => {
       $('#rankMeta').textContent = ''; $('#rankProg').className = 'progressTop done'; S.busy = false; return;
     }
     S.you = { ...youScan, id: 'you', you: true };
+    if (!S.question) { S.question = seedQuestion(S.you); S.autoQ = true; $('#dQ').textContent = '“' + S.question + '” · written from your site'; } else S.autoQ = false;
     $('#avatar').innerHTML = iconImg(S.you.host, 'av'); $('#avatar').classList.add('img');
     S.B.score = S.you.score; S.B.words = words(S.you); render();
     renderCrawl('L', S.you);
@@ -226,7 +248,7 @@ function resetDash(you) {
   $('#dSite').textContent = h; $('#avatar').textContent = (h[0] || '?').toUpperCase(); $('#avatar').classList.remove('img');
   $('#dQ').textContent = '“' + S.question + '”';
   ['k1', 'k2', 'k3', 'k4'].forEach(k => { $('#' + k).textContent = '–'; $('#' + k).className = ''; delete $('#' + k).dataset.v; $('#' + k + 'd').textContent = ''; $('#' + k + 'd').className = ''; });
-  $('#board').innerHTML = ''; $('#chart').innerHTML = ''; $('#whyList').innerHTML = ''; $('#fixBody').hidden = true; $('#optimizeBtn').hidden = false; $('#optimizeBtn').disabled = true;
+  $('#board').innerHTML = ''; $('#chart').innerHTML = ''; $('#qList').innerHTML = ''; $('#whyList').innerHTML = ''; $('#fixBody').hidden = true; $('#optimizeBtn').hidden = false; $('#optimizeBtn').disabled = true;
   $('#optimizeBtn').innerHTML = 'Fix my site <b>→</b>'; $('#fixTitle').textContent = 'Why AI skips you'; $('#fixMeta').textContent = '';
   $('#shoppers').innerHTML = Array.from({ length: 5 }, () => '<div class="shop wait"></div>').join(''); $('#shopMeta').textContent = '';
   $('#viewR').innerHTML = '<span class="nil">Run "Fix my site" first.</span>'; $('#botsR').innerHTML = '';
@@ -307,6 +329,8 @@ function renderRank(j) {
     <span class="bar2"><i style="width:${(r.mentionRate / max) * 100}%"></i></span><span class="pct">${pct(r.mentionRate)}</span></li>`;
   $('#board').innerHTML = top.map((r, i) => row(r, i)).join('') + '<li class="sep"></li>' + row(y, 6, true);
   renderChart(top, y, j.status === 'running');
+  const qs = j.questions || [];
+  $('#qList').innerHTML = qs.length ? `<summary>Questions AI was asked (${qs.length})</summary><ol>${qs.map(q => `<li>${esc(q)}</li>`).join('')}</ol>` : '';
 }
 const fav = d => `https://www.google.com/s2/favicons?domain=${encodeURIComponent(d)}&sz=64`;
 // Best icon for a domain: the icon the site declares, then common paths, then Google's favicon service.
@@ -601,3 +625,31 @@ $('#copyReport').onclick = () => {
   navigator.clipboard.writeText(txt).then(() => toast('Copied. Paste it into Oasis or Slack'));
 };
 $('#saveBtn').onclick = downloadRecording;
+
+// ---------- Download fixes as a .zip for whoever runs the website (built in the browser, no AI call) ----------
+function crc32(b) { let c, t = crc32.t || (crc32.t = Array.from({ length: 256 }, (_, n) => { c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; })); let x = 0xFFFFFFFF; for (const v of b) x = t[(x ^ v) & 255] ^ (x >>> 8); return (x ^ 0xFFFFFFFF) >>> 0; }
+function makeZip(files) {
+  const enc = new TextEncoder(), parts = [], dir = []; let off = 0;
+  const u16 = n => [n & 255, n >> 8 & 255], u32 = n => [n & 255, n >> 8 & 255, n >> 16 & 255, n >>> 24 & 255];
+  for (const [name, text] of files) {
+    const nb = enc.encode(name), data = enc.encode(text), crc = crc32(data);
+    const head = [...u32(0x04034b50), ...u16(20), 0, 0, 0, 0, 0, 0, 0, 0, ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(nb.length), 0, 0];
+    parts.push(new Uint8Array(head), nb, data);
+    dir.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), 0, 0, 0, 0, 0, 0, 0, 0, ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(nb.length), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ...u32(off)]), nb);
+    off += head.length + nb.length + data.length;
+  }
+  const size = dir.reduce((s, p) => s + p.length, 0);
+  return new Blob([...parts, ...dir, new Uint8Array([...u32(0x06054b50), 0, 0, 0, 0, ...u16(files.length), ...u16(files.length), ...u32(size), ...u32(off), 0, 0])], { type: 'application/zip' });
+}
+function downloadFixes() {
+  if (!S.fixes) return toast('Click "Fix my site" first');
+  const f = S.fixes, h = host(S.you.host);
+  const head = [f.title, f.meta, f.jsonld].filter(Boolean).join('\n\n');
+  const files = [
+    ['README.txt', `HighFive fixes for ${h}\nQuestion: "${S.question}"\n\n1. head-snippet.html  → paste inside <head> on your homepage\n2. faq-section.html   → add to your homepage as visible text (in the HTML itself, not loaded by JavaScript)\n3. llms.txt           → upload to ${h}/llms.txt\n${f.robots ? '4. robots-additions.txt → add these lines to ' + h + '/robots.txt\n' : ''}\nReplace anything still marked [CONFIRM: …] with a real fact before you publish.\nThen open HighFive and click "I updated my site → check again".\n`],
+    head && ['head-snippet.html', head], f.faqHtml && ['faq-section.html', f.faqHtml], f.llms && ['llms.txt', f.llms], f.robots && ['robots-additions.txt', f.robots],
+  ].filter(Boolean);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(makeZip(files)); a.download = `highfive-fixes-${h}.zip`; a.click();
+  toast('Downloaded. Send the zip to whoever runs your website');
+}
+$('#zipBtn').onclick = downloadFixes;
