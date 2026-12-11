@@ -34,7 +34,7 @@ async function makeFixes(core, { scan: s, question, competitorGaps, model }) {
   let llmError = null;
   try {
     const params = {
-      prompt: 'You write website copy that helps AI assistants understand a business. Use ONLY facts present in the page snapshot. Where a fact is missing, write [CONFIRM: what is needed] instead of inventing it. Return JSON {"summary": "2 sentences", "faqs": [{"q": "...", "a": "..."}] } with 4 FAQs; the last FAQ must answer the buyer question.'
+      prompt: 'You write website copy that helps AI assistants understand a business. Use ONLY facts present in the page snapshot. Where a fact is missing, write [CONFIRM: what is needed] instead of inventing it. This is the final customer-facing copy: never mention the snapshot, the site or missing information (no \"the site does not say…\", no \"not mentioned\"). Put the [CONFIRM: …] exactly where the fact belongs, phrased as a short question the owner can answer, so the answer can replace it, e.g. \"Oasis works in Slack and [CONFIRM: Does it work in WhatsApp?].\" Return JSON {"summary": "2 sentences", "faqs": [{"q": "...", "a": "..."}] } with 4 FAQs; the last FAQ must answer the buyer question.'
         + `\n\nBUYER QUESTION: ${question}\nWHAT COMPETITORS HAD THAT THIS SITE LACKED: ${competitorGaps || 'n/a'}\n\nPAGE SNAPSHOT:\n${s.agentView}`,
       response_json_schema: FIX_SCHEMA,
       add_context_from_internet: false,
