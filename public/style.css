@@ -450,3 +450,9 @@ h4{font-weight:600;font-size:14px;margin-bottom:10px}
 .presets .replay{border:1px solid #ddd4ff;background:#f6f3ff;color:var(--blue-2);border-radius:99px;padding:6px 11px;font-size:12.5px;margin-left:-4px}
 .presets .replay:hover{background:var(--grad);color:#fff;border-color:transparent}
 .logs.icon{padding:9px 11px;font-size:14px}
+/* v16: quieter wordmark: one family, greys, centred on the mark */
+.brand{gap:10px}
+.brand .mark{height:26px;margin-top:0}
+.brand .word{display:inline-flex;align-items:center;font:600 18px/1 var(--sans);letter-spacing:-.025em;color:#1f2430;height:26px;padding-top:2px}
+.brand .word b{font-weight:600;background:none;-webkit-background-clip:initial;background-clip:initial;color:#8a91a5;margin-left:0;padding-right:0;letter-spacing:-.025em}
+.brand:hover .word b{color:#5f6680}
