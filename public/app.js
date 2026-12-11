@@ -117,16 +117,18 @@ async function loadSaved(h) {
   return null;
 }
 async function refreshSaved() {
-  for (const b of $$('.presets button[data-you]')) {
-    const run = await loadSaved(b.dataset.you);
-    let chip = b.nextElementSibling?.classList.contains('replay') ? b.nextElementSibling : null;
-    if (!run) { chip?.remove(); continue; }
-    if (!chip) { chip = document.createElement('button'); chip.type = 'button'; chip.className = 'replay'; b.after(chip); }
-    chip.title = 'Replay the saved run instantly';
-    chip.innerHTML = `⚡ saved ${new Date(run.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
-    chip.onclick = () => replay(run);
-  }
+  const runs = (await Promise.all($$('.presetData button').map(b => loadSaved(b.dataset.you)))).filter(Boolean);
+  S.demoRuns = runs.sort((a, b) => b.at - a.at);
+  const btn = $('#demoBtn'); if (!btn) return;
+  btn.disabled = !runs.length;
+  btn.title = runs.length ? 'Replays a saved run instantly: ' + runs.map(r => r.you).join(', ') : 'No saved run yet: finish one live run first';
 }
+$('#demoBtn').onclick = () => {
+  const runs = S.demoRuns || []; if (!runs.length) return toast('No saved run yet: finish one live run first');
+  // cycle through saved demos on each click: newest first
+  S.demoIdx = ((S.demoIdx ?? -1) + 1) % runs.length;
+  replay(runs[S.demoIdx]);
+};
 function replay(run) {
   S.replay = run; S.facts = {};
   $('#you').value = run.you; $('#question').value = run.question;
@@ -188,7 +190,7 @@ function seedQuestion(site) {
 
 // ---------- landing ----------
 $$('#size button').forEach(b => b.onclick = () => { $$('#size button').forEach(x => x.classList.remove('on')); b.classList.add('on'); S.n = +b.dataset.n; });
-$$('.presets button').forEach(b => b.onclick = () => { $('#you').value = b.dataset.you; $('#question').value = b.dataset.q; });
+$$('.presetData button').forEach(b => b.onclick = () => { $('#you').value = b.dataset.you; $('#question').value = b.dataset.q; });
 $('#newSearch').onclick = $('#home').onclick = () => {
   if (S.busy) return;
   S.replay = null; refreshSaved();

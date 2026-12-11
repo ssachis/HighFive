@@ -482,3 +482,7 @@ h4{font-weight:600;font-size:14px;margin-bottom:10px}
 .dright .toggle .thumb{top:3px;bottom:3px;left:3px;width:calc(50% - 3px);border-radius:9px}
 .toggle button:focus-visible{box-shadow:none}
 .dright .logs{height:40px;display:inline-flex;align-items:center}
+/* v22: one demo button instead of presets */
+.presets .demo{border:1px solid #ddd4ff;background:#fff;color:var(--blue-2);border-radius:99px;padding:8px 16px;font:500 13.5px var(--sans);transition:all .2s}
+.presets .demo:hover:not(:disabled){background:var(--grad);color:#fff;border-color:transparent;transform:translateY(-1px)}
+.presets .demo:disabled{opacity:.45;cursor:default}
