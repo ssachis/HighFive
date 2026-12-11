@@ -57,7 +57,7 @@ let rankCalls = {};
 function rankAnswer(q) {
   const k = (rankCalls[q] = (rankCalls[q] || 0) + 1);
   const h = [...q].reduce((t, c) => t + c.charCodeAt(0), 0) + k * 7;
-  if (h % 23 === 0) throw new Error('rate limited');                  // some calls fail
+  if (h % 23 === 0) throw new Error('invalid answer');                // some calls fail (not retryable)
   const picks = Array.from({ length: 1 + (h % 5) }, (_, i) => RANK_POOL[(h + i * 3) % RANK_POOL.length]);
   const urls = picks.slice(0, 2).map(p => `https://${p[1]}/pricing`);
   const text = `Here are good options. See ${urls.join(' and ')}.\n**BRANDS:** ` + picks.map(p => `**${p[0]}** | ${p[1]}`).join('; ');
@@ -370,6 +370,55 @@ console.log('\nrankSite vs prototype startRank() + summarize()');
   });
   const bad = await rankSite({ you: 'x' });
   ok('missing question -> 400', () => assert.equal(bad.status, 400));
+  ok('returns rows (full sorted list); top5 = rows without you, first 5', () => {
+    assert.equal(b.rows.length, b.brandsSeen);
+    assert.deepEqual(b.top5, b.rows.filter(r => r.domain !== b.you.domain).slice(0, 5));
+    for (let i = 1; i < b.rows.length; i++) assert.ok(b.rows[i - 1].mentionRate >= b.rows[i].mentionRate);
+  });
+
+  // retries (delays scaled to 0 in tests)
+  globalThis.__env = { HIGHFIVE_RETRY_SCALE: '0' };
+  let calls = 0; const seen = {};
+  llmReply = p => {
+    if (!p.add_context_from_internet) return QS;
+    calls++; const k = p.prompt; seen[k] = (seen[k] || 0) + 1;
+    if (seen[k] % 3 === 1) { const e = new Error('Request failed with status code 429'); e.status = 429; throw e; }  // 1st try of each prompt: rate limited
+    return 'BRANDS: vidIQ | vidiq.com; Wave | waveforyou.co';
+  };
+  const rr = (await rankSite({ question: 'q', you: 'waveforyou.co', total: 5, save: false })).json;
+  ok('rate-limited (429) answers are retried and then succeed', () => {
+    assert.equal(rr.status, 'done'); assert.equal(rr.failed, 0); assert.equal(rr.done, 5); assert.ok(calls > 5, `calls ${calls}`);
+    assert.equal(rr.you.mentionRate, 1);
+  });
+  calls = 0;
+  llmReply = p => { if (!p.add_context_from_internet) return QS; calls++; const e = new Error('Request failed with status code 503'); e.response = { status: 503, data: { message: 'Service Unavailable' } }; throw e; };
+  const r503 = (await rankSite({ question: 'q', you: 'waveforyou.co', total: 5, save: false })).json;
+  ok('a temporary error is tried 3 times in all (2 retries), then counted as failed', () => {
+    assert.equal(calls, 15); assert.equal(r503.failed, 5); assert.equal(r503.status, 'error'); assert.match(r503.lastError, /Service Unavailable/);
+  });
+  calls = 0;
+  llmReply = p => { if (!p.add_context_from_internet) return QS; calls++; throw new Error('invalid answer'); };
+  await rankSite({ question: 'q', you: 'waveforyou.co', total: 5, save: false });
+  ok('a non-temporary error is not retried', () => assert.equal(calls, 5));
+
+  // Base44 credits run out mid-run: stop at once, keep what came back
+  calls = 0;
+  const creditsErr = () => { const e = new Error('Request failed with status code 402'); e.response = { status: 402, data: { message: 'You have reached the limit of integrations for this month. Please upgrade your plan' } }; return e; };
+  llmReply = p => { if (!p.add_context_from_internet) return QS; calls++; if (calls > 7) throw creditsErr(); return 'BRANDS: vidIQ | vidiq.com; TubeBuddy | tubebuddy.com'; };
+  const rc = (await rankSite({ question: 'q', you: 'waveforyou.co', total: 20, save: false })).json;
+  ok('credits run out mid-run -> no retries, stops, keeps the 7 answers, flags creditsExhausted', () => {
+    assert.equal(rc.status, 'done'); assert.equal(rc.creditsExhausted, true);
+    assert.equal(rc.done, 20); assert.equal(rc.done - rc.failed, 7); assert.ok(calls <= 7 + 5, `calls ${calls}`);
+    assert.match(rc.lastError, /AI credits for this month are used up/); assert.equal(rc.top5[0].domain, 'vidiq.com');
+  });
+  calls = 0;
+  llmReply = () => { calls++; throw creditsErr(); };
+  const rc0 = (await rankSite({ question: 'q', you: 'waveforyou.co', total: 20, save: false })).json;
+  ok('no credits at all -> status "error" with the credits message after 1 call', () => {
+    assert.equal(rc0.status, 'error'); assert.equal(rc0.creditsExhausted, true); assert.equal(calls, 1);
+    assert.match(rc0.error, /AI credits for this month are used up/); assert.equal(rc0.done - rc0.failed, 0);
+  });
+  globalThis.__env = {};
 }
 
 console.log(failures ? `\n${failures} FAILED` : '\nALL PASSED');
