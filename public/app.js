@@ -82,6 +82,64 @@ const api = B44_APP_ID ? {
   rankPoll: id => http.get('/api/rank/' + id),
 };
 
+
+// ---------- record & replay: every finished run is saved, and can be replayed instantly ----------
+// A replay is always labelled "Saved run · recorded <time>" so nobody mistakes it for a live run.
+const live = { ...api };
+S.rec = null; S.replay = null;
+const recKey = h => 'highfive.run.' + host(h);
+function startRecording(you, question, n) { S.rec = { v: 1, you: host(you), question, n, at: Date.now(), scans: {}, rank: null, agents: [], fixes: null }; }
+api.scan = async url => { if (S.replay) { await sleep(250); return structuredClone(S.replay.scans[host(url)] || { fetched: false, host: host(url), status: 'not in saved run', checks: [] }); }
+  const r = await live.scan(url); if (S.rec) S.rec.scans[host(url)] = r; return r; };
+api.rankStart = async body => {
+  if (S.replay) { const f = S.replay.rank; S.replayRank = { f, t0: Date.now() }; return { ...f, status: 'running', done: 0, id: 'replay', top5: [], you: { ...f.you, mentionRate: 0 } }; }
+  const r = await live.rankStart(body); if (S.rec && r.status !== 'running') S.rec.rank = r; return r; };
+api.rankPoll = async id => {
+  if (S.replay) { const { f, t0 } = S.replayRank, k = Math.min(1, (Date.now() - t0) / 2600);
+    if (k >= 1) return structuredClone(f);
+    const scale = r => ({ ...r, mentionRate: r.mentionRate * k, topRate: r.topRate * k });
+    return { ...f, status: 'running', done: Math.round(f.total * k), top5: f.top5.map(scale), you: scale(f.you) }; }
+  const r = await live.rankPoll(id); if (S.rec && r.status !== 'running') S.rec.rank = r; return r; };
+api.agents = async body => {
+  if (S.replay) { await sleep(700); const hit = S.replay.agents.find(a => a.label === body.label) || S.replay.agents.find(a => a.kind === body.kind) || { out: { results: [] } }; return structuredClone(hit.out); }
+  const r = await live.agents(body); if (S.rec) S.rec.agents.push({ label: body.label, kind: body.kind, facts: { ...S.facts }, out: r }); return r; };
+api.fixes = async body => { if (S.replay) { await sleep(600); return structuredClone(S.replay.fixes); }
+  const r = await live.fixes(body); if (S.rec) S.rec.fixes = r; return r; };
+function saveRecording() {
+  if (!S.rec || !S.rec.rank) return;
+  try { localStorage.setItem(recKey(S.rec.you), JSON.stringify(S.rec)); } catch (_) {}
+  refreshSaved();
+}
+async function loadSaved(h) {
+  try { const r = localStorage.getItem(recKey(h)); if (r) return JSON.parse(r); } catch (_) {}
+  try { const r = await fetch('demos/' + host(h) + '.json', { cache: 'no-store' }); if (r.ok) return await r.json(); } catch (_) {}
+  return null;
+}
+async function refreshSaved() {
+  for (const b of $$('.presets button[data-you]')) {
+    const run = await loadSaved(b.dataset.you);
+    let chip = b.nextElementSibling?.classList.contains('replay') ? b.nextElementSibling : null;
+    if (!run) { chip?.remove(); continue; }
+    if (!chip) { chip = document.createElement('button'); chip.type = 'button'; chip.className = 'replay'; b.after(chip); }
+    chip.title = 'Replay the saved run instantly';
+    chip.innerHTML = `⚡ saved ${new Date(run.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+    chip.onclick = () => replay(run);
+  }
+}
+function replay(run) {
+  S.replay = run; S.facts = {};
+  $('#you').value = run.you; $('#question').value = run.question;
+  $$('#size button').forEach(x => x.classList.toggle('on', +x.dataset.n === run.n)); S.n = run.n;
+  $('#form').requestSubmit();
+}
+function downloadRecording() {
+  const run = S.replay || (() => { try { return JSON.parse(localStorage.getItem(recKey(S.you?.host)) || 'null'); } catch (_) { return null; } })();
+  if (!run) return toast('Nothing saved yet: finish a live run first');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(run)], { type: 'application/json' }));
+  a.download = run.you + '.json'; a.click(); toast(`Downloaded ${run.you}.json. Add it to public/demos/ so it works everywhere`);
+}
+setTimeout(refreshSaved, 50);
+
 // ---------- status ----------
 api.status().then(s => {
   S.status = s; const m = $('#mode');
@@ -112,6 +170,7 @@ $$('#size button').forEach(b => b.onclick = () => { $$('#size button').forEach(x
 $$('.presets button').forEach(b => b.onclick = () => { $('#you').value = b.dataset.you; $('#question').value = b.dataset.q; });
 $('#newSearch').onclick = $('#home').onclick = () => {
   if (S.busy) return;
+  S.replay = null; refreshSaved();
   $('#stage').hidden = true; $('#stage').className = 'stage'; $('#sheet').classList.remove('open');
   $('#brief').hidden = false; $('#brief').classList.remove('leave'); $('#query').hidden = true; $('#newSearch').hidden = true;
   document.body.classList.remove('staged');
@@ -119,10 +178,13 @@ $('#newSearch').onclick = $('#home').onclick = () => {
 
 $('#form').onsubmit = async e => {
   e.preventDefault();
+  if (e.submitter) S.replay = null;
   if (S.busy) return; S.busy = true;
   S.question = $('#question').value.trim();
   const youInput = $('#you').value.trim();
-  Object.assign(S, { runs: [], fixes: null, rawFixes: null, facts: {}, sites: [], optimizing: false, fixed: null, B: {}, A: null, mode: 'before' });
+  Object.assign(S, { runs: [], fixes: null, rawFixes: null, facts: S.replay ? S.facts : {}, sites: [], optimizing: false, fixed: null, B: {}, A: null, mode: 'before' });
+  if (S.replay) { S.rec = null; $('#mode').textContent = 'Saved run · recorded ' + new Date(S.replay.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); $('#mode').className = 'mode warn'; }
+  else { startRecording(youInput, S.question, S.n); api.status().then(s => { const m = $('#mode'); m.className = 'mode live'; m.textContent = s.provider === 'base44' ? 'live AI · Base44' : `live AI · ${s.model}`; }).catch(() => {}); }
   const r = $('#form .go').getBoundingClientRect(), stage = $('#stage');
   stage.style.setProperty('--cx', (r.left + r.width / 2) + 'px');
   stage.style.setProperty('--cy', (r.top + r.height / 2 - 64) + 'px');
@@ -154,6 +216,7 @@ $('#form').onsubmit = async e => {
     S.B.shop = await runShelf('L', S.sites, { label: 'Before', kind: 'live' });
     render();
     $('#optimizeBtn').disabled = false;
+    saveRecording();
   } catch (err) { toast('Something went wrong: ' + String(err.message || err).slice(0, 90)); }
   S.busy = false;
 };
@@ -258,7 +321,7 @@ function iconImg(d, cls = '') {
   const list = iconsFor(d);
   return `<img class="${cls}" src="${esc(list[0])}" data-alt="${esc(list.slice(1).join('|'))}" alt="" loading="lazy" onerror="iconNext(this)">`;
 }
-window.iconNext = img => { const rest = (img.dataset.alt || '').split('|').filter(Boolean); if (!rest.length) { img.style.visibility = 'hidden'; return; } img.dataset.alt = rest.slice(1).join('|'); img.src = rest[0]; };
+window.iconNext = img => { const rest = (img.dataset.alt || '').split('|').filter(Boolean); if (!rest.length) { const av = img.closest('#avatar'); if (av) { av.classList.remove('img'); av.textContent = (S.you?.host || '?').replace(/^www\./, '')[0].toUpperCase(); return; } img.style.visibility = 'hidden'; return; } img.dataset.alt = rest.slice(1).join('|'); img.src = rest[0]; };
 // AI ranking as columns: hover for details, click a competitor to compare, switch Mentions / First pick
 S.metric = 'mentionRate'; S.sel = null;
 function renderChart(top, y, running) {
@@ -367,6 +430,7 @@ async function optimize() {
   S.optimizing = false; b.disabled = false;
 }
 async function retest(label = 'With fixes') {
+  if (S.replay && label === 'With fixes') { const lastAfter = [...S.replay.agents].reverse().find(a => a.kind === 'preview'); if (lastAfter) { S.facts = { ...lastAfter.facts }; label = lastAfter.label; } }
   S.fixes = applyFacts(S.rawFixes || {});
   const fixed = withFixes(S.you, S.fixes); S.fixed = fixed;
   renderCrawl('R', fixed, S.you.agentView);
@@ -378,6 +442,7 @@ async function retest(label = 'With fixes') {
   S.A.shop = shop; render(true);
   const left = (Object.values(S.fixes).filter(v => typeof v === 'string').join(' ').match(/\[CONFIRM/g) || []).length;
   $('#confirmLeft').textContent = left ? `${left} facts still to fill in` : 'all facts filled in';
+  saveRecording();
   if (shop.mine === 5) celebrate();
 }
 $('#rerun').onclick = () => { toast('Re-testing with your answers…'); retest('With your answers'); };
@@ -537,3 +602,4 @@ $('#copyReport').onclick = () => {
     `\nChosen by 5 AI shoppers: ${a?.picked}/5 → ${b?.picked}/5 (${b?.label})\nReady for AI: ${a?.score} → ${b?.score}/100\n\nNext check: in 7 days (same questions, after AI re-reads the site).`;
   navigator.clipboard.writeText(txt).then(() => toast('Copied. Paste it into Oasis or Slack'));
 };
+$('#saveBtn').onclick = downloadRecording;

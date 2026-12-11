@@ -446,3 +446,7 @@ h4{font-weight:600;font-size:14px;margin-bottom:10px}
 .avatar.img{background:#fff;box-shadow:0 0 0 1px var(--line);overflow:hidden}
 .avatar img.av{width:30px;height:30px;object-fit:contain}
 .shop .p img{width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:5px}
+/* v15: saved runs */
+.presets .replay{border:1px solid #ddd4ff;background:#f6f3ff;color:var(--blue-2);border-radius:99px;padding:6px 11px;font-size:12.5px;margin-left:-4px}
+.presets .replay:hover{background:var(--grad);color:#fff;border-color:transparent}
+.logs.icon{padding:9px 11px;font-size:14px}
