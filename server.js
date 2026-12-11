@@ -15,9 +15,12 @@ try {
 const PORT = process.env.PORT || 4321;
 const OPENAI_KEY = process.env.OPENAI_API_KEY || '';
 const ANTHROPIC_KEY = process.env.ANTHROPIC_API_KEY || '';
+const GEMINI_KEY = process.env.GEMINI_API_KEY || '';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 const OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-4o-mini';
 const ANTHROPIC_MODEL = process.env.ANTHROPIC_MODEL || 'claude-haiku-5-5';
-const PROVIDER = OPENAI_KEY ? 'openai' : ANTHROPIC_KEY ? 'anthropic' : 'offline';
+const PROVIDER = OPENAI_KEY ? 'openai' : ANTHROPIC_KEY ? 'anthropic' : GEMINI_KEY ? 'gemini' : 'offline';
+const MODEL_NAME = PROVIDER === 'openai' ? OPENAI_MODEL : PROVIDER === 'anthropic' ? ANTHROPIC_MODEL : PROVIDER === 'gemini' ? GEMINI_MODEL : null;
 
 const UA = 'Mozilla/5.0 (compatible; HighFiveScanner/0.1; +https://highfive.local)';
 const AI_BOTS = ['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot', 'ClaudeBot', 'Google-Extended'];
@@ -197,6 +200,16 @@ async function llmJSON(system, user) {
     const txt = j.content.map(c => c.text || '').join('');
     return JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1));
   }
+  if (PROVIDER === 'gemini') {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_KEY}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }],
+        generationConfig: { temperature: 0.4, responseMimeType: 'application/json' } }),
+    });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error?.message || 'Gemini error');
+    const txt = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
+    return JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1));
+  }
   throw new Error('offline');
 }
 
@@ -227,7 +240,7 @@ Pick "none" if no site gives enough information.`;
       return { persona: p, choice: 'none', confidence: 0, reasons: ['Agent error: ' + String(e.message).slice(0, 80)], missing: {}, error: true };
     }
   }));
-  return { mode: 'llm', provider: PROVIDER, model: PROVIDER === 'openai' ? OPENAI_MODEL : ANTHROPIC_MODEL, results };
+  return { mode: 'llm', provider: PROVIDER, model: MODEL_NAME, results };
 }
 
 // Offline stand-in: rule-based, clearly labelled in the UI. Uses only the scan results.
@@ -309,6 +322,19 @@ async function searchAnswer(q) {
     }
     return { text, cites };
   }
+  if (PROVIDER === 'gemini') {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_KEY}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: RANK_INSTRUCTIONS }] }, contents: [{ role: 'user', parts: [{ text: q }] }],
+        tools: [{ google_search: {} }] }),
+    });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error?.message || 'Gemini error');
+    const c = j.candidates?.[0] || {};
+    const text = (c.content?.parts || []).map(p => p.text || '').join('');
+    // Grounding links are Google redirect URLs; the chunk title is usually the source's domain.
+    const cites = (c.groundingMetadata?.groundingChunks || []).map(g => g.web?.title || g.web?.uri || '').filter(Boolean);
+    return { text, cites };
+  }
   throw new Error('offline');
 }
 
@@ -327,7 +353,7 @@ function startRank({ question, you, total = 100 }) {
   jobs.set(id, job);
   (async () => {
     try {
-      if (PROVIDER === 'offline' && !process.env.HIGHFIVE_MOCK) throw new Error('Rank needs an API key: it asks real AI models with live web search. Add OPENAI_API_KEY or ANTHROPIC_API_KEY to .env');
+      if (PROVIDER === 'offline' && !process.env.HIGHFIVE_MOCK) throw new Error('Rank needs an API key: it asks real AI models with live web search. Add GEMINI_API_KEY, OPENAI_API_KEY or ANTHROPIC_API_KEY to .env');
       const perQ = 5, nq = Math.max(1, Math.round(total / perQ));
       job.questions = process.env.HIGHFIVE_MOCK ? mockQuestions(question, nq) : await genQuestions(question, nq);
       job.total = job.questions.length * perQ;
@@ -368,7 +394,7 @@ function summarize(job) {
   const youRank = rows.findIndex(r => r.domain === job.youDomain);
   return { id: job.id, status: job.status, error: job.error, done: job.done, total: job.total, failed: job.failed, lastError: job.lastError,
     questions: job.questions, top5, you: { ...youRow, rank: youRank >= 0 ? youRank + 1 : null }, brandsSeen: rows.length,
-    mode: process.env.HIGHFIVE_MOCK ? 'mock' : PROVIDER, model: PROVIDER === 'openai' ? SEARCH_MODEL : ANTHROPIC_MODEL,
+    mode: process.env.HIGHFIVE_MOCK ? 'mock' : PROVIDER, model: PROVIDER === 'openai' ? SEARCH_MODEL : MODEL_NAME,
     samples: job.answers.slice(-3).map(a => ({ q: a.q, brands: a.brands.map(b => b.name) })) };
 }
 
@@ -429,7 +455,7 @@ function body(req) { return new Promise(r => { let d = ''; req.on('data', c => d
 http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   try {
-    if (u.pathname === '/api/status') return send(res, 200, { provider: PROVIDER, mock: !!process.env.HIGHFIVE_MOCK, model: PROVIDER === 'openai' ? OPENAI_MODEL : PROVIDER === 'anthropic' ? ANTHROPIC_MODEL : null });
+    if (u.pathname === '/api/status') return send(res, 200, { provider: PROVIDER, mock: !!process.env.HIGHFIVE_MOCK, model: MODEL_NAME });
     if (u.pathname === '/api/rank' && req.method === 'POST') { const b = await body(req); return send(res, 200, summarize(startRank(b))); }
     if (u.pathname.startsWith('/api/rank/')) { const j = jobs.get(u.pathname.split('/').pop()); return j ? send(res, 200, summarize(j)) : send(res, 404, { error: 'no job' }); }
     if (u.pathname === '/api/scan') return send(res, 200, await scan(u.searchParams.get('url')));
@@ -444,5 +470,5 @@ http.createServer(async (req, res) => {
   } catch (e) { send(res, 500, { error: String(e.message || e) }); }
 }).listen(PORT, () => {
   console.log(`\n  ✋ HighFive is running → http://localhost:${PORT}`);
-  console.log(`  Agents: ${PROVIDER === 'offline' ? 'OFFLINE rule-based stand-ins (add OPENAI_API_KEY or ANTHROPIC_API_KEY to .env for real LLM agents)' : PROVIDER + ' / ' + (PROVIDER === 'openai' ? OPENAI_MODEL : ANTHROPIC_MODEL)}\n`);
+  console.log(`  Agents: ${PROVIDER === 'offline' ? 'OFFLINE rule-based stand-ins (add GEMINI_API_KEY, OPENAI_API_KEY or ANTHROPIC_API_KEY to .env for real LLM agents)' : PROVIDER + ' / ' + MODEL_NAME}\n`);
 });
