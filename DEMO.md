@@ -4,11 +4,16 @@
 
 | | Oasis (judge) | Wave (ours) |
 |---|---|---|
-| Found: % of AI answers that mention you | [ ] | [ ] |
-| #1 brand AI recommends instead | [ ] | [ ] |
-| Readable text (characters) | [ ] | 308 |
-| Readiness before → after | [ ] | [ ] → [ ] |
-| Chosen by 5 shoppers, before → after | [ ] | 5/5 |
+| Found: % of AI answers that mention you | 0% of 20 | 0% of 20 |
+| #1 brand AI recommends instead | Cole (pocodot.ai), 50% | Virlo (virlo.ai), 55% |
+| Readable text (characters) | 5,070 | 308 → 952 after fixes |
+| Readiness before → after | 90 → 100 | 58 → 93 |
+| Chosen by 5 shoppers, before → after | 0/5 → 0/5 → **4/5** after confirming WhatsApp | 4/5 → 5/5 |
+
+_Measured on the live Base44 app, Dec 11, ~2:05 PM: one 20-answer Rank per preset, 20/20 answers came back each time (#15, #21)._
+- **Wave:** against today's Rank top 5, shoppers pick Wave **4/5 before** fixes (Autopilot → Virlo) and **5/5 after**. The "5 out of 5" line below holds for the preview, or against the fallback competitors (#6).
+- **Oasis:** fixes alone keep it at 0/5, because HighFive leaves `[CONFIRM: if WhatsApp is supported]` instead of guessing. Confirming that one fact ("works inside Slack, WhatsApp and iMessage") and re-testing gives **4/5**. The holdout says "no pricing information".
+- Oasis's readable text shows 5,070 → 4,283 after fixes because of a preview counting bug (#21). Don't quote the after number until that's fixed.
 
 ---
 
