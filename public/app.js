@@ -27,6 +27,40 @@ async function invoke(name, body) {
   if (out && out.error && !out.results && !out.checks && !out.jsonld && !out.status) throw new Error(out.error);
   return out;
 }
+
+// Base44 functions stop after 5 minutes, so 100 answers run as batches of 20 and are merged here.
+// Merge uses each batch's full brand list (`rows`) when rankSite returns it, else its top 5.
+async function rankInBatches(body) {
+  const size = 20, n = Math.max(1, Math.round((body.total || 20) / size));
+  const parts = [];
+  for (let k = 0; k < n; k++) {
+    const part = await invoke('rankSite', { ...body, total: size }).catch(e => ({ status: 'error', error: String(e.message || e), done: size, failed: size }));
+    parts.push(part);
+    const merged = mergeRank(parts, body, n * size);
+    if (k < n - 1) { merged.status = 'running'; renderRank(merged); }
+    else return merged;
+  }
+}
+function mergeRank(parts, body, plannedTotal) {
+  const ok = parts.filter(p => p && p.status !== 'error');
+  const agg = {}; let answered = 0, done = 0, failed = 0, lastError = '';
+  for (const p of parts) { done += p.done || 0; failed += p.failed || 0; if (p.lastError || p.error) lastError = p.lastError || p.error; }
+  for (const p of ok) {
+    const n = Math.max(0, (p.done || 0) - (p.failed || 0)); answered += n;
+    for (const r of (p.rows || [...(p.top5 || []), p.you].filter(Boolean))) {
+      const a = agg[r.domain] ||= { domain: r.domain, name: r.name, m: 0, t: 0, pos: 0, cited: 0 };
+      const m = (r.mentionRate || 0) * n; a.m += m; a.t += (r.topRate || 0) * n; a.pos += (r.avgPos || 0) * m; a.cited += r.cited || 0;
+    }
+  }
+  const youDomain = (ok[0]?.you?.domain) || body.you;
+  const rows = Object.values(agg).map(a => ({ domain: a.domain, name: a.name, mentionRate: answered ? a.m / answered : 0, topRate: answered ? a.t / answered : 0,
+    avgPos: a.m ? +(a.pos / a.m).toFixed(1) : null, cited: a.cited })).sort((x, y) => y.mentionRate - x.mentionRate);
+  const yi = rows.findIndex(r => r.domain === youDomain);
+  const you = yi >= 0 ? { ...rows[yi], rank: rows[yi].mentionRate ? yi + 1 : null } : { domain: youDomain, name: youDomain, mentionRate: 0, topRate: 0 };
+  return { status: ok.length ? 'done' : 'error', error: ok.length ? null : lastError, done, total: plannedTotal, failed, lastError,
+    top5: rows.filter(r => r.domain !== youDomain).slice(0, 5), you, answered, mode: 'base44', model: 'Base44 InvokeLLM + web search' };
+}
+
 const http = {
   get: u => fetch(u).then(r => r.json()),
   post: (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(r => r.json()),
@@ -36,7 +70,7 @@ const api = B44_APP_ID ? {
   scan: url => invoke('scanSite', { url }),
   agents: body => invoke('runAgents', body),
   fixes: body => invoke('makeFixes', body),
-  rankStart: body => invoke('rankSite', body),          // Base44: one call, returns the finished summary (issue #15)
+  rankStart: body => rankInBatches(body),               // Base44: batches of 20 (each call has a 5-minute limit), merged
   rankPoll: async id => { throw new Error('no polling in Base44 mode'); },
 } : {
   status: () => http.get('/api/status'),
@@ -117,9 +151,10 @@ function renderRank(j) {
   $('#rankMeta').textContent = `${j.done}/${j.total} answers${j.failed ? ` · ${j.failed} failed` : ''}${j.mode === 'mock' ? ' · MOCK' : ''}`;
   const y = j.you || {};
   const absent = !y.mentionRate;
+  const got = j.answered ?? Math.max(0, (j.done || 0) - (j.failed || 0));
   $('#rankBig').innerHTML = absent
-    ? `<strong class="bad">0%</strong><span>of AI answers mention you. ${j.done ? 'AI recommends these instead:' : ''}</span>`
-    : `<strong>${pct(y.mentionRate)}</strong><span>of AI answers mention you${y.rank ? ` · #${y.rank} overall` : ''}</span>`;
+    ? `<strong class="bad">0%</strong><span>of ${got} AI answers mention you. ${j.done ? 'AI recommends these instead:' : ''}</span>`
+    : `<strong>${pct(y.mentionRate)}</strong><span>of ${got} AI answers mention you${y.rank ? ` · #${y.rank} overall` : ''}</span>`;
   const max = Math.max(0.01, ...(j.top5 || []).map(r => r.mentionRate), y.mentionRate || 0);
   const row = (r, i, you) => `<li class="${you ? 'you' : ''}"><span class="n">${you ? (r.rank ? '#' + r.rank : '–') : i + 1}</span>
     <span class="nm"><b>${esc(you ? 'You' : r.name)}</b><small>${esc(r.domain)}${r.topRate ? ` · top pick ${pct(r.topRate)}` : ''}</small></span>
