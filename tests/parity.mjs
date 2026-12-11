@@ -51,10 +51,15 @@ const WEB = {
 };
 let llmReply = null; // what the mocked LLM returns
 const fetchCalls = [];
+const oasisPosts = [];
 async function mockFetch(url, opts = {}) {
   url = String(url);
   fetchCalls.push(url);
   if (url.startsWith('https://down.test')) throw new Error('getaddrinfo ENOTFOUND down.test');
+  if (url.startsWith('https://api.joinoasis.com/')) {
+    oasisPosts.push({ url, headers: opts.headers, body: JSON.parse(opts.body) });
+    return new Response('{"id":"msg_1"}', { status: 201 });
+  }
   if (url === 'https://api.openai.com/v1/chat/completions') {
     return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(llmReply) } }] }), { status: 200 });
   }
@@ -82,7 +87,7 @@ async function loadEntry(name, sdk) {
   let code = fs.readFileSync(file, 'utf8').replace(/import\s*\{\s*createClientFromRequest\s*\}\s*from\s*['"]npm:@base44\/sdk['"];?/, 'const { createClientFromRequest } = globalThis.__sdk;');
   const js = (await esbuild.transform(code, { loader: 'ts', format: 'esm' })).code;
   let handler = null;
-  globalThis.Deno = { serve: h => { handler = h; } };
+  globalThis.Deno = { serve: h => { handler = h; }, env: { get: k => (globalThis.__env || {})[k] } };
   globalThis.__sdk = sdk;
   globalThis.fetch = mockFetch;
   const url = 'data:text/javascript;base64,' + Buffer.from(js + `\n//${Math.random()}`).toString('base64');
@@ -236,6 +241,58 @@ console.log('\nmakeFixes vs prototype makeFixes()');
     assert.equal(f.json.mode, 'template'); assert.match(f.json.faqHtml, /\[CONFIRM/); assert.match(f.json.summary, /\[CONFIRM/);
   });
   ok('robots fix lists the blocked bots', () => assert.match(f.json.robots, /User-agent: GPTBot\nAllow: \//));
+}
+
+// ================= weeklyRecheck (#8) =================
+console.log('\nweeklyRecheck');
+{
+  const invoked = [];
+  const filters = [];
+  const scansByUrl = {
+    'good.test': await proto.scan('good.test'),
+    'https://js.test/pricing?x=1': await proto.scan('https://js.test/pricing?x=1'),
+    'http://mid.test': await proto.scan('http://mid.test'),
+  };
+  const sdk = { createClientFromRequest: () => ({ asServiceRole: {
+    functions: { invoke: async (name, body) => {
+      invoked.push({ name, body });
+      if (name === 'scanSite') return { data: { ...scansByUrl[body.url], scanId: 'scan_x' } };
+      if (name === 'runAgents') return { data: { mode: 'llm', model: 'base44-default', runId: 'run_9',
+        results: ['you', 'you', 'c1', 'you', 'none'].map(choice => ({ choice })) } };
+    } },
+    entities: { Run: { filter: async (q, sort, limit) => { filters.push({ q, sort, limit }); return [{ picked: 1, total: 5, score: 40, label: 'Before', created_date: '2026-12-04T10:00:00Z' }]; } } },
+  } }) };
+  const weekly = await loadEntry('weeklyRecheck', sdk);
+  const r = await weekly({ url: 'https://js.test/pricing?x=1', competitors: ['good.test', 'http://mid.test'], question: 'Best Shorts tool?', brand: 'brand_1' });
+  const you = scansByUrl['https://js.test/pricing?x=1'];
+  const expected = `✋ HighFive weekly report: js.test\nQuestion: "Best Shorts tool?"\n\nPicked by AI shoppers: 1/5 → 3/5 (Weekly · live)\nReadiness: 40 → ${you.score}/100\n\nStill missing:\n`
+    + you.checks.filter(c => !c.ok).map(c => '• ' + c.label).join('\n')
+    + `\n\nNote: "Preview" runs are not live. ChatGPT search also needs to re-crawl the site; we re-check weekly.`;
+  ok('report text = "Copy weekly report" format, vs. the previous live run', () => { assert.equal(r.status, 200); assert.equal(r.json.report, expected); });
+  ok('scans you + 2 competitors, then runs the agents with ids you/c1/c2 and label "Weekly · live"', () => {
+    assert.deepEqual(invoked.filter(i => i.name === 'scanSite').map(i => i.body.url), ['https://js.test/pricing?x=1', 'good.test', 'http://mid.test']);
+    const ra = invoked.find(i => i.name === 'runAgents').body;
+    assert.deepEqual(ra.sites.map(s => s.id), ['you', 'c1', 'c2']); assert.equal(ra.label, 'Weekly · live'); assert.equal(ra.kind, 'live');
+  });
+  ok('looks up the previous live run for the same host; flags needsApproval', () => {
+    assert.deepEqual(filters[0], { q: { host: 'js.test', kind: 'live' }, sort: '-created_date', limit: 1 });
+    assert.equal(r.json.needsApproval, true); assert.equal(r.json.picked, 3); assert.equal(r.json.runId, 'run_9');
+  });
+  ok('no Oasis secrets -> nothing posted, says why', () => { assert.equal(r.json.oasis.posted, false); assert.equal(oasisPosts.length, 0); });
+  globalThis.__env = { OASIS_API_KEY: 'k_test', OASIS_ROOM_ID: 'room-1', OASIS_AGENT_ID: 'agent-7' };
+  const r2 = await weekly({ url: 'https://js.test/pricing?x=1', competitors: ['good.test', 'http://mid.test'], question: 'Best Shorts tool?' });
+  ok('with Oasis secrets -> report posted to the room, mentions the teammate, asks for approval', () => {
+    assert.equal(r2.json.oasis.posted, true); assert.equal(oasisPosts.length, 1);
+    const p = oasisPosts[0];
+    assert.equal(p.url, 'https://api.joinoasis.com/api/v1/rooms/room-1/messages'); assert.equal(p.headers['X-API-Key'], 'k_test');
+    assert.deepEqual(p.body.mentions, ['agent-7']); assert.ok(p.body.content.startsWith('✋ HighFive weekly report: js.test'));
+    assert.match(p.body.content, /ask a person on the team to approve/); assert.match(p.body.idempotency_key, /^highfive-js\.test-\d{4}-\d{2}-\d{2}$/);
+  });
+  const r3 = await weekly({ url: 'https://js.test/pricing?x=1', question: 'q', notify: false });
+  ok('notify:false -> not posted', () => { assert.equal(r3.json.oasis.posted, false); assert.equal(oasisPosts.length, 1); });
+  globalThis.__env = {};
+  const bad = await weekly({ url: 'x' });
+  ok('missing question -> 400', () => assert.equal(bad.status, 400));
 }
 
 console.log(failures ? `\n${failures} FAILED` : '\nALL PASSED');
