@@ -349,3 +349,31 @@ h4{font-weight:600;font-size:14px;margin-bottom:10px}
   .grid2{grid-template-columns:1fr}.shoppers{grid-template-columns:1fr 1fr}
   .dash{padding:18px 14px 60px}
 }
+
+/* ================= v10: logo colours (cyan → blue → violet → magenta) ================= */
+:root{
+  --c1:#4fe3f0; --c2:#4f7cff; --c3:#8b5cf6; --c4:#e447f0;
+  --grad:linear-gradient(90deg,var(--c1) 0%,var(--c2) 35%,var(--c3) 68%,var(--c4) 100%);
+  --blue:#5b5cf6; --blue-2:#4a3fe0; --blue-soft:#f1efff; --blue-ink:#3b2a9e; --sky:#c9c2ff;
+}
+.brand .word{font:700 19px/1 'Space Grotesk',var(--sans);letter-spacing:-.035em;color:var(--ink)}
+.brand .word b{font-weight:700;background:var(--grad);background-size:200% 100%;background-position:60% 0;-webkit-background-clip:text;background-clip:text;color:transparent;transition:background-position .6s}
+.brand:hover .word b{background-position:0 0}
+.brief h1 em{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;padding-right:.08em}
+.go{background:linear-gradient(90deg,var(--c2),var(--c3) 60%,var(--c4));background-size:160% 100%;background-position:0 0;transition:background-position .4s,transform .12s,box-shadow .2s}
+.go:hover{background:linear-gradient(90deg,var(--c2),var(--c3) 60%,var(--c4));background-size:160% 100%;background-position:100% 0;box-shadow:0 10px 26px -8px rgba(139,92,246,.6)}
+.f input:focus{border-color:var(--c3);box-shadow:0 0 0 4px #efeaff}
+.f.site input{background:#f4f1ff;border-color:#ddd4ff}
+.mode.live{color:var(--blue-2);border-color:#ddd4ff;background:var(--blue-soft)}
+.dash .progressTop i,.progressTop i{background:var(--grad)}
+.toggle.after .thumb{background:linear-gradient(90deg,var(--c2),var(--c3),var(--c4))}
+.kpi b.good{background:linear-gradient(90deg,var(--c2),var(--c3));-webkit-background-clip:text;background-clip:text;color:transparent}
+.dash .board li.you{background:#f6f3ff}
+.dash .board li.you .bar2 i{background:var(--grad)}
+.dash .board li.you .nm b{color:var(--blue-2)}
+.shop.me{border-color:#ddd4ff;background:#f7f5ff}
+.dash .fixcards li .ic{background:var(--grad)}
+.dash .plain li.fixed .ic{background:#efeaff;color:var(--c3)}
+.avatar{background:var(--grad)}
+.presets button:hover{border-color:var(--c3);color:var(--c3)}
+.link{color:var(--c3)}
