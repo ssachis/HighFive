@@ -1,0 +1,15 @@
+{
+  "name": "Fix",
+  "type": "object",
+  "properties": {
+    "brand": { "type": "string", "description": "Brand id" },
+    "type": {
+      "type": "string",
+      "enum": ["jsonld", "faqHtml", "llms", "robots", "title", "meta"],
+      "description": "Same ids as the Fix tabs in the UI"
+    },
+    "content": { "type": "string", "description": "Ready-to-paste fix. Unknown facts stay as [CONFIRM: …]" },
+    "site": { "type": "string", "description": "URL the fix is for" }
+  },
+  "required": ["type", "content"]
+}

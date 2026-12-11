@@ -1,0 +1,6 @@
+// HighFive on Base44. Backend only for now: entities + 3 backend functions.
+// The UI is built in the Base44 editor from the prompt in BASE44.md (issue #5).
+{
+  "name": "HighFive",
+  "description": "When AI shops for your customers, does it pick you? Scan a site, ask 5 AI shoppers, write fixes, prove the change."
+}

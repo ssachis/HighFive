@@ -1,0 +1,27 @@
+// One round of the 5 AI shoppers. The first eight fields are the ones from issue #1
+// (same as a run card on the Prove step). `results` keeps every agent's full answer
+// so each run can be opened and checked.
+{
+  "name": "Run",
+  "type": "object",
+  "properties": {
+    "brand": { "type": "string", "description": "Brand id" },
+    "label": { "type": "string", "description": "Before / Preview / After · live" },
+    "kind": { "type": "string", "enum": ["live", "preview"], "default": "live" },
+    "picked": { "type": "number", "description": "How many agents picked the brand's site" },
+    "total": { "type": "number", "description": "How many agents ran" },
+    "hits": { "type": "array", "items": { "type": "boolean" }, "description": "Per agent: did it pick the brand?" },
+    "mode": { "type": "string", "description": "llm (Base44 InvokeLLM)" },
+    "model": { "type": "string" },
+
+    "score": { "type": "number", "description": "The brand site's readiness score for this run" },
+    "host": { "type": "string" },
+    "question": { "type": "string" },
+    "results": {
+      "type": "array",
+      "description": "Each agent's {persona, choice, confidence, reasons[], missing{}}",
+      "items": { "type": "object" }
+    }
+  },
+  "required": ["kind"]
+}

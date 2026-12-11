@@ -1,0 +1,9 @@
+{
+  "name": "Competitor",
+  "type": "object",
+  "properties": {
+    "brand": { "type": "string", "description": "Brand id this competitor belongs to" },
+    "url": { "type": "string", "description": "Competitor site" }
+  },
+  "required": ["brand", "url"]
+}

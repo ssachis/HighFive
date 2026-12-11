@@ -1,0 +1,9 @@
+{
+  "name": "Brand",
+  "type": "object",
+  "properties": {
+    "url": { "type": "string", "description": "The brand's own site (the 'Your site' field on Ask)" },
+    "question": { "type": "string", "description": "What a customer would ask an AI" }
+  },
+  "required": ["url"]
+}
