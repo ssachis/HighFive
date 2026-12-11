@@ -415,3 +415,10 @@ h4{font-weight:600;font-size:14px;margin-bottom:10px}
 .chart .col.you .cbar .zero::after{content:'?';position:absolute;inset:0;display:grid;place-items:center;font:600 22px var(--sans);background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
 .chart .col .val{color:var(--ink)}
 .chart .col.you .val{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+/* v13: keep the header inside the screen */
+.dhead{flex-wrap:wrap}
+.who{flex:1 1 320px;min-width:0}
+.who>div{min-width:0}
+.dq{max-width:100%}
+.dright{flex:0 0 auto;margin-left:auto}
+.stage{overflow-x:hidden}

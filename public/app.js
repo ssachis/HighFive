@@ -8,6 +8,7 @@ const pct = x => Math.round((x || 0) * 100) + '%';
 const FALLBACK = { // used only when Rank can't run (no API key)
   'waveforyou.co': ['vidiq.com', 'tubebuddy.com', 'socialblade.com', 'metricool.com', 'opus.pro'],
   'joinoasis.com': ['lindy.ai', 'zapier.com', 'dust.tt', 'relay.app', 'motion.so'],
+  'base44.com': ['lovable.dev', 'bolt.new', 'replit.com', 'bubble.io', 'softr.io'],
 };
 const S = { you: null, sites: [], question: "", n: 20, rank: null, fixes: null, fixTab: "jsonld", runs: [], status: {} };
 
