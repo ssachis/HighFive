@@ -1,12 +1,12 @@
 // @ts-nocheck
 // weeklyRecheck: what the Oasis agent calls once a week (issue #8).
-// Re-scans the brand + competitors (scanSite), re-asks the AI shoppers (runAgents),
-// compares with the previous live run for the same site, and returns the same text
-// as the "Copy weekly report" button on the Prove step.
+// 1. Rank (rankSite): how often AI with web search mentions you, and the top 5 it recommends instead.
+// 2. Re-scans you + those top 5 (scanSite) and re-asks the 5 AI shoppers (runAgents, saved as "Weekly · live").
+// 3. Compares with the previous live run for the same site and returns the same text as the
+//    "Copy weekly report" button on the page (Found line first).
 //
-// Input:  { url, competitors: [url, …], question, brand?, personas? = 5 }
-// Output: { report, picked, total, previous: {picked, total, score, label, at} | null,
-//           score, gaps[], runId, needsApproval: true }
+// Input:  { url, question, brand?, rankTotal? = 20, competitors? (only used if Rank fails), notify? = true }
+// Output: { report, found, picked, total, previous, score, gaps[], competitors[], oasis, runId, rankId, needsApproval: true }
 // It never writes or ships fixes: Oasis must ask a person before suggesting new fixes.
 //
 // Oasis (optional): set these Base44 secrets and the report is posted into an Oasis room,
@@ -29,22 +29,27 @@ async function postToOasis(report, host) {
   return { posted: r.ok, status: r.status, ...(r.ok ? {} : { error: (await r.text()).slice(0, 200) }) };
 }
 
+const pct = x => Math.round((x || 0) * 100) + '%';
+
 Deno.serve(async (req) => {
   try {
     const base44 = createClientFromRequest(req);
     const sr = base44.asServiceRole;
     const input = await req.json().catch(() => ({}));
     const { url, question, brand } = input;
-    const competitors = (input.competitors || []).filter(Boolean).slice(0, 2);
     if (!url || !question) return Response.json({ error: 'url and question are required' }, { status: 400 });
 
-    // 1. scan (same ids as the UI: you, c1, c2)
-    const urls = [url, ...competitors];
-    const scans = await Promise.all(urls.map(u => sr.functions.invoke('scanSite', { url: u, brand }).then(unwrap)));
-    const sites = scans.map((s, i) => ({ id: i === 0 ? 'you' : 'c' + i, name: s.host, agentView: s.agentView, checks: s.checks }));
-    const you = scans[0];
+    // 1. Rank: who AI recommends instead (20 answers by default, to keep weekly credits low)
+    const rank = unwrap(await sr.functions.invoke('rankSite', { question, you: url, total: input.rankTotal || 20, brand }).catch(e => ({ status: 'error', error: String(e?.message || e) })));
+    const competitors = rank?.status === 'done' && rank.top5?.length ? rank.top5.map(r => r.domain) : (input.competitors || []).filter(Boolean).slice(0, 5);
 
-    // 2. the previous live run for this site, before this week's run is saved
+    // 2. scan you + competitors (ids you, c1…c5 like the page); skip competitors that can't be read
+    const scans = await Promise.all([url, ...competitors].map(u => sr.functions.invoke('scanSite', { url: u, brand }).then(unwrap)));
+    const you = scans[0];
+    const sites = scans.map((s, i) => ({ id: i === 0 ? 'you' : 'c' + i, name: s.host, agentView: s.agentView, checks: s.checks, fetched: s.fetched }))
+      .filter(s => s.id === 'you' || s.fetched).map(({ fetched, ...s }) => s);
+
+    // the previous live run for this site, before this week's run is saved
     let previous = null;
     try {
       const runs = await sr.entities.Run.filter({ host: you.host, kind: 'live' }, '-created_date', 1);
@@ -59,13 +64,12 @@ Deno.serve(async (req) => {
     const total = (out.results || []).length;
 
     // 4. same text as the "Copy weekly report" button (public/app.js)
+    const y = rank?.status === 'done' ? rank.you : null;
+    const a = previous || { picked, score: you.score };
+    const report = `✋ HighFive weekly report: ${you.host}\nQuestion: "${question}"\n\nFound: ${y ? pct(y.mentionRate) : 'n/a'} of ${rank?.done || 0} AI answers mention you`
+      + (rank?.top5?.length ? `\nAI recommends instead: ${rank.top5.map(x => `${x.name} (${pct(x.mentionRate)})`).join(', ')}` : '')
+      + `\nChosen by 5 AI shoppers: ${a.picked}/5 → ${picked}/5 (Weekly · live)\nReadiness: ${a.score} → ${you.score}/100\n\nNext check: in 7 days (same questions, after re-crawl).`;
     const gaps = (you.checks || []).filter(c => !c.ok).map(c => c.label);
-    const first = previous || { picked, total, score: you.score };
-    const report = `✋ HighFive weekly report: ${you.host}\nQuestion: "${question}"\n\n`
-      + `Picked by AI shoppers: ${first.picked}/${first.total || total} → ${picked}/${total} (Weekly · live)\n`
-      + `Readiness: ${first.score} → ${you.score}/100\n\n`
-      + `Still missing:\n${gaps.map(g => '• ' + g).join('\n') || '• none'}\n\n`
-      + `Note: "Preview" runs are not live. ChatGPT search also needs to re-crawl the site; we re-check weekly.`;
 
     let oasis = { posted: false, reason: 'notify: false' };
     if (input.notify !== false) {
@@ -73,8 +77,10 @@ Deno.serve(async (req) => {
     }
 
     return Response.json({
-      report, picked, total, previous, score: you.score, gaps, oasis,
-      runId: out.runId || null, model: out.model, needsApproval: true,
+      report, found: y ? { mentionRate: y.mentionRate, answers: rank.done, rank: y.rank } : null,
+      picked, total, previous, score: you.score, gaps, competitors, oasis,
+      runId: out.runId || null, rankId: rank?.id || null, model: out.model, needsApproval: true,
+      ...(rank?.status === 'done' ? {} : { rankError: rank?.error || 'rank failed' }),
       scanErrors: scans.filter(s => !s.fetched).map(s => ({ host: s.host, status: s.status, error: s.error })),
     });
   } catch (e) {

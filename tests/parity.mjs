@@ -50,6 +50,19 @@ const WEB = {
   'https://blocked.test/sitemap.xml': { status: 403, body: '' },
 };
 let llmReply = null; // what the mocked LLM returns
+// Rank: deterministic fake web-search answers, keyed by question + attempt number
+const RANK_POOL = [['vidIQ', 'vidiq.com'], ['TubeBuddy', 'www.tubebuddy.com'], ['Social Blade', 'socialblade.com'], ['Wave', 'waveforyou.co'],
+  ['Metricool', 'metricool.com'], ['Reddit thread', 'reddit.com'], ['Opus Clip', 'opus.pro'], ['ViewStats', 'viewstats.com']];
+let rankCalls = {};
+function rankAnswer(q) {
+  const k = (rankCalls[q] = (rankCalls[q] || 0) + 1);
+  const h = [...q].reduce((t, c) => t + c.charCodeAt(0), 0) + k * 7;
+  if (h % 23 === 0) throw new Error('rate limited');                  // some calls fail
+  const picks = Array.from({ length: 1 + (h % 5) }, (_, i) => RANK_POOL[(h + i * 3) % RANK_POOL.length]);
+  const urls = picks.slice(0, 2).map(p => `https://${p[1]}/pricing`);
+  const text = `Here are good options. See ${urls.join(' and ')}.\n**BRANDS:** ` + picks.map(p => `**${p[0]}** | ${p[1]}`).join('; ');
+  return { text, urls };
+}
 const fetchCalls = [];
 const oasisPosts = [];
 async function mockFetch(url, opts = {}) {
@@ -59,6 +72,10 @@ async function mockFetch(url, opts = {}) {
   if (url.startsWith('https://api.joinoasis.com/')) {
     oasisPosts.push({ url, headers: opts.headers, body: JSON.parse(opts.body) });
     return new Response('{"id":"msg_1"}', { status: 201 });
+  }
+  if (url === 'https://api.openai.com/v1/responses') {
+    let a; try { a = rankAnswer(JSON.parse(opts.body).input); } catch (e) { return new Response(JSON.stringify({ error: { message: e.message } }), { status: 429 }); }
+    return new Response(JSON.stringify({ output_text: a.text, output: [{ content: [{ text: a.text, annotations: a.urls.map(u => ({ url: u })) }] }] }), { status: 200 });
   }
   if (url === 'https://api.openai.com/v1/chat/completions') {
     return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(llmReply) } }] }), { status: 200 });
@@ -71,7 +88,7 @@ async function mockFetch(url, opts = {}) {
 
 // ---------- load the prototype (server.js) without starting its HTTP server ----------
 function loadServer() {
-  const src = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8') + '\n;module.exports = { scan, runAgents, makeFixes, shuffle, PERSONAS };';
+  const src = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8') + '\n;module.exports = { scan, runAgents, makeFixes, shuffle, PERSONAS, startRank, summarize, parseBrands };';
   const mod = { exports: {} };
   const fakeHttp = { createServer: () => ({ listen() {} }) };
   const sandboxRequire = n => n === 'http' ? fakeHttp : n === 'fs' ? { readFileSync: () => { throw new Error('no .env'); }, readFile() {} } : require(n);
@@ -248,39 +265,47 @@ console.log('\nweeklyRecheck');
 {
   const invoked = [];
   const filters = [];
-  const scansByUrl = {
-    'good.test': await proto.scan('good.test'),
-    'https://js.test/pricing?x=1': await proto.scan('https://js.test/pricing?x=1'),
-    'http://mid.test': await proto.scan('http://mid.test'),
-  };
+  const scanOf = async u => ({ ...(await proto.scan(u)), scanId: 'scan_x' });
+  const RANK = { status: 'done', done: 20, id: 'rank_7', you: { domain: 'js.test', mentionRate: 0.15, rank: 4 },
+    top5: [{ name: 'Good', domain: 'good.test', mentionRate: 0.6 }, { name: 'Blocked', domain: 'blocked.test', mentionRate: 0.4 }, { name: 'Mid', domain: 'mid.test', mentionRate: 0.25 }] };
+  let rankReply = RANK;
   const sdk = { createClientFromRequest: () => ({ asServiceRole: {
     functions: { invoke: async (name, body) => {
       invoked.push({ name, body });
-      if (name === 'scanSite') return { data: { ...scansByUrl[body.url], scanId: 'scan_x' } };
+      if (name === 'rankSite') return { data: rankReply };
+      if (name === 'scanSite') return { data: await scanOf(body.url === 'mid.test' ? 'http://mid.test' : body.url) };
       if (name === 'runAgents') return { data: { mode: 'llm', model: 'base44-default', runId: 'run_9',
         results: ['you', 'you', 'c1', 'you', 'none'].map(choice => ({ choice })) } };
     } },
     entities: { Run: { filter: async (q, sort, limit) => { filters.push({ q, sort, limit }); return [{ picked: 1, total: 5, score: 40, label: 'Before', created_date: '2026-12-04T10:00:00Z' }]; } } },
   } }) };
   const weekly = await loadEntry('weeklyRecheck', sdk);
-  const r = await weekly({ url: 'https://js.test/pricing?x=1', competitors: ['good.test', 'http://mid.test'], question: 'Best Shorts tool?', brand: 'brand_1' });
-  const you = scansByUrl['https://js.test/pricing?x=1'];
-  const expected = `✋ HighFive weekly report: js.test\nQuestion: "Best Shorts tool?"\n\nPicked by AI shoppers: 1/5 → 3/5 (Weekly · live)\nReadiness: 40 → ${you.score}/100\n\nStill missing:\n`
-    + you.checks.filter(c => !c.ok).map(c => '• ' + c.label).join('\n')
-    + `\n\nNote: "Preview" runs are not live. ChatGPT search also needs to re-crawl the site; we re-check weekly.`;
-  ok('report text = "Copy weekly report" format, vs. the previous live run', () => { assert.equal(r.status, 200); assert.equal(r.json.report, expected); });
-  ok('scans you + 2 competitors, then runs the agents with ids you/c1/c2 and label "Weekly · live"', () => {
-    assert.deepEqual(invoked.filter(i => i.name === 'scanSite').map(i => i.body.url), ['https://js.test/pricing?x=1', 'good.test', 'http://mid.test']);
-    const ra = invoked.find(i => i.name === 'runAgents').body;
-    assert.deepEqual(ra.sites.map(s => s.id), ['you', 'c1', 'c2']); assert.equal(ra.label, 'Weekly · live'); assert.equal(ra.kind, 'live');
+  const r = await weekly({ url: 'https://js.test/pricing?x=1', question: 'Best Shorts tool?', brand: 'brand_1' });
+  const you = await proto.scan('https://js.test/pricing?x=1');
+  // same template as the "Copy weekly report" button in public/app.js
+  const expected = `✋ HighFive weekly report: js.test\nQuestion: "Best Shorts tool?"\n\nFound: 15% of 20 AI answers mention you`
+    + `\nAI recommends instead: Good (60%), Blocked (40%), Mid (25%)`
+    + `\nChosen by 5 AI shoppers: 1/5 → 3/5 (Weekly · live)\nReadiness: 40 → ${you.score}/100\n\nNext check: in 7 days (same questions, after re-crawl).`;
+  ok('report text = new "Copy weekly report" format (Found line first), vs. the previous live run', () => { assert.equal(r.status, 200); assert.equal(r.json.report, expected); });
+  ok('Rank runs first with 20 answers; its top 5 become the competitors', () => {
+    assert.equal(invoked[0].name, 'rankSite'); assert.deepEqual(invoked[0].body, { question: 'Best Shorts tool?', you: 'https://js.test/pricing?x=1', total: 20, brand: 'brand_1' });
+    assert.deepEqual(invoked.filter(i => i.name === 'scanSite').map(i => i.body.url), ['https://js.test/pricing?x=1', 'good.test', 'blocked.test', 'mid.test']);
+    assert.deepEqual(r.json.competitors, ['good.test', 'blocked.test', 'mid.test']);
   });
-  ok('looks up the previous live run for the same host; flags needsApproval', () => {
+  ok('unreadable competitor (403) is skipped before the agents run; ids like the page (you, c1, c3)', () => {
+    const ra = invoked.find(i => i.name === 'runAgents').body;
+    assert.deepEqual(ra.sites.map(s => s.id), ['you', 'c1', 'c3']); assert.equal(ra.label, 'Weekly · live'); assert.equal(ra.kind, 'live');
+    assert.ok(ra.sites.every(s => !('fetched' in s)));
+    assert.deepEqual(r.json.scanErrors.map(e => e.host), ['blocked.test']);
+  });
+  ok('looks up the previous live run for the same host; flags needsApproval; returns found', () => {
     assert.deepEqual(filters[0], { q: { host: 'js.test', kind: 'live' }, sort: '-created_date', limit: 1 });
-    assert.equal(r.json.needsApproval, true); assert.equal(r.json.picked, 3); assert.equal(r.json.runId, 'run_9');
+    assert.equal(r.json.needsApproval, true); assert.equal(r.json.picked, 3); assert.equal(r.json.runId, 'run_9'); assert.equal(r.json.rankId, 'rank_7');
+    assert.deepEqual(r.json.found, { mentionRate: 0.15, answers: 20, rank: 4 });
   });
   ok('no Oasis secrets -> nothing posted, says why', () => { assert.equal(r.json.oasis.posted, false); assert.equal(oasisPosts.length, 0); });
   globalThis.__env = { OASIS_API_KEY: 'k_test', OASIS_ROOM_ID: 'room-1', OASIS_AGENT_ID: 'agent-7' };
-  const r2 = await weekly({ url: 'https://js.test/pricing?x=1', competitors: ['good.test', 'http://mid.test'], question: 'Best Shorts tool?' });
+  const r2 = await weekly({ url: 'https://js.test/pricing?x=1', question: 'Best Shorts tool?' });
   ok('with Oasis secrets -> report posted to the room, mentions the teammate, asks for approval', () => {
     assert.equal(r2.json.oasis.posted, true); assert.equal(oasisPosts.length, 1);
     const p = oasisPosts[0];
@@ -288,10 +313,62 @@ console.log('\nweeklyRecheck');
     assert.deepEqual(p.body.mentions, ['agent-7']); assert.ok(p.body.content.startsWith('✋ HighFive weekly report: js.test'));
     assert.match(p.body.content, /ask a person on the team to approve/); assert.match(p.body.idempotency_key, /^highfive-js\.test-\d{4}-\d{2}-\d{2}$/);
   });
-  const r3 = await weekly({ url: 'https://js.test/pricing?x=1', question: 'q', notify: false });
-  ok('notify:false -> not posted', () => { assert.equal(r3.json.oasis.posted, false); assert.equal(oasisPosts.length, 1); });
   globalThis.__env = {};
+  invoked.length = 0; rankReply = { status: 'error', error: 'Insufficient integration credits' };
+  const r3 = await weekly({ url: 'https://js.test/pricing?x=1', question: 'q', competitors: ['good.test'], notify: false });
+  ok('Rank fails -> uses the given competitors, report says Found: n/a, rankError returned, not posted', () => {
+    assert.deepEqual(r3.json.competitors, ['good.test']); assert.match(r3.json.report, /Found: n\/a of 0 AI answers mention you\nChosen by/);
+    assert.match(r3.json.rankError, /credits/); assert.equal(r3.json.oasis.posted, false);
+  });
   const bad = await weekly({ url: 'x' });
+  ok('missing question -> 400', () => assert.equal(bad.status, 400));
+}
+
+// ================= rankSite (#15) =================
+console.log('\nrankSite vs prototype startRank() + summarize()');
+{
+  const QS = { questions: ['Which app explains why my Shorts flop?', 'Cheap YouTube Shorts analytics?', 'Tool to compare my Shorts to similar ones'] };
+  // prototype
+  rankCalls = {}; llmReply = QS;
+  const job = proto.startRank({ question: 'Best tool to see why some Shorts do better?', you: 'https://www.waveforyou.co/', total: 20 });
+  while (job.status === 'running') await new Promise(r => setTimeout(r, 5));
+  const a = proto.summarize(job);
+  // Base44
+  rankCalls = {};
+  const { sdk, created, llmCalls } = makeSdk();
+  created.RankRun = [];
+  const sr = sdk.createClientFromRequest().asServiceRole;
+  sr.entities.RankRun = { create: async d => { created.RankRun.push(d); return { id: 'rank_1', ...d }; } };
+  sdk.createClientFromRequest = () => sr && { asServiceRole: sr };
+  llmReply = p => {
+    if (p.add_context_from_internet) { const r = rankAnswer(p.prompt.split('\n\nUser: ')[1]); return r.text; }
+    return QS;
+  };
+  const rankSite = await loadEntry('rankSite', sdk);
+  const b = (await rankSite({ question: 'Best tool to see why some Shorts do better?', you: 'https://www.waveforyou.co/', total: 20, brand: 'brand_1' })).json;
+  const pick = o => ({ status: o.status, done: o.done, total: o.total, failed: o.failed, questions: o.questions, top5: o.top5, you: o.you, brandsSeen: o.brandsSeen });
+  ok(`same top5 / you / counts (${a.done} answers, ${a.failed} failed, ${a.brandsSeen} brands; you ${Math.round(a.you.mentionRate * 100)}%)`, () => {
+    assert.equal(a.status, 'done'); assert.ok(a.failed > 0 && a.top5.length === 5, 'fixture should include failures and 5+ brands');
+    assert.deepEqual(JSON.parse(JSON.stringify(pick(b))), JSON.parse(JSON.stringify(pick(a))));
+  });
+  ok('same lastError text and samples', () => { assert.ok(b.lastError); assert.deepEqual(b.samples, JSON.parse(JSON.stringify(a.samples))); });
+  ok('web search ON for the answers, OFF for the question writer; 1 + 20 calls', () => {
+    assert.equal(llmCalls.length, 21);
+    assert.equal(llmCalls.filter(c => c.add_context_from_internet === true).length, 20);
+    assert.equal(llmCalls.filter(c => c.add_context_from_internet === false).length, 1);
+    assert.ok(llmCalls.find(c => c.add_context_from_internet).prompt.startsWith('You are an AI shopping assistant. Use web search.'));
+  });
+  ok('saves a RankRun {brand, question, total, done, top5[], you{}} and returns its id', () => {
+    const r = created.RankRun[0];
+    for (const k of ['brand', 'question', 'total', 'done', 'top5', 'you']) assert.ok(k in r, k);
+    assert.equal(r.top5.length, 5); assert.equal(b.id, 'rank_1');
+  });
+  llmReply = p => { if (p.add_context_from_internet) throw new Error('Insufficient integration credits'); return QS; };
+  const err = (await rankSite({ question: 'q', you: 'waveforyou.co', total: 5, save: false })).json;
+  ok('every answer fails -> status "error" with the reason (page falls back to example competitors)', () => {
+    assert.equal(err.status, 'error'); assert.match(err.error, /credits/);
+  });
+  const bad = await rankSite({ you: 'x' });
   ok('missing question -> 400', () => assert.equal(bad.status, 400));
 }
 
