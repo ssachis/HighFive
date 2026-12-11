@@ -1,0 +1,31 @@
+// One scanSite() result. The first six fields are the ones from issue #1;
+// the rest mirror what GET /api/scan returns in the prototype, so a stored scan
+// can be shown again (and sent to the agents) without re-fetching the site.
+{
+  "name": "Scan",
+  "type": "object",
+  "properties": {
+    "site": { "type": "string", "description": "URL that was scanned" },
+    "score": { "type": "number", "description": "Agent-readiness score, 0-100" },
+    "checks": {
+      "type": "array",
+      "description": "The 11 checks: {id, label, weight, ok, detail, why}",
+      "items": { "type": "object" }
+    },
+    "agentView": { "type": "string", "description": "The page snapshot the AI shoppers read" },
+    "blockedBots": { "type": "array", "items": { "type": "string" }, "description": "AI crawlers blocked in robots.txt" },
+    "scannedAt": { "type": "string", "format": "date-time" },
+
+    "brand": { "type": "string", "description": "Brand id, if the scan belongs to a brand" },
+    "host": { "type": "string" },
+    "fetched": { "type": "boolean", "description": "false if the page could not be read" },
+    "status": { "type": "number", "description": "HTTP status of the page fetch (0 = network error)" },
+    "error": { "type": "string" },
+    "ms": { "type": "number", "description": "Page fetch time in ms" },
+    "title": { "type": "string" },
+    "description": { "type": "string" },
+    "h1": { "type": "string" },
+    "types": { "type": "array", "items": { "type": "string" }, "description": "JSON-LD @types found" }
+  },
+  "required": ["site"]
+}
