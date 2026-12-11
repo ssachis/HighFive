@@ -14,7 +14,8 @@ const S = { you: null, sites: [], question: '', n: 100, rank: null, fixes: null,
 function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2600); }
 // ---------- backend: prototype server or Base44 (adapter from Puneet's PR #14) ----------
 // <meta name="base44-app-id"> set → call Base44 backend functions. Empty → prototype /api routes (node server.js).
-const B44_APP_ID = document.querySelector('meta[name="base44-app-id"]')?.content.trim() || '';
+// On localhost (node server.js) always use the local API so Rank works there; on Base44 use the functions.
+const B44_APP_ID = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '' : (document.querySelector('meta[name="base44-app-id"]')?.content.trim() || '');
 let b44client = null;
 async function b44() {
   if (!b44client) { const { createClient } = await import('https://esm.sh/@base44/sdk'); b44client = createClient({ appId: B44_APP_ID }); }
