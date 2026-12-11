@@ -184,7 +184,7 @@ $('#form').onsubmit = async e => {
   const youInput = $('#you').value.trim();
   Object.assign(S, { runs: [], fixes: null, rawFixes: null, facts: S.replay ? S.facts : {}, sites: [], optimizing: false, fixed: null, B: {}, A: null, mode: 'before' });
   if (S.replay) { S.rec = null; $('#mode').textContent = 'Saved run · recorded ' + new Date(S.replay.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); $('#mode').className = 'mode warn'; }
-  else { startRecording(youInput, S.question, S.n); api.status().then(s => { const m = $('#mode'); m.className = 'mode live'; m.textContent = s.provider === 'base44' ? 'live AI · Base44' : `live AI · ${s.model}`; }).catch(() => {}); }
+  else { startRecording(youInput, S.question, S.n); api.status().then(s => { const m = $('#mode'); m.className = 'mode live'; m.textContent = s.mock ? 'mock data · dev only' : s.provider === 'base44' ? 'live AI · Base44' : `live AI · ${s.model}`; }).catch(() => {}); }
   const r = $('#form .go').getBoundingClientRect(), stage = $('#stage');
   stage.style.setProperty('--cx', (r.left + r.width / 2) + 'px');
   stage.style.setProperty('--cy', (r.top + r.height / 2 - 64) + 'px');
@@ -236,11 +236,9 @@ function resetDash(you) {
 // ---------- Before / After toggle ----------
 function setMode(m, silent) {
   S.mode = m;
-  const t = $('#toggle'); t.classList.toggle('after', m === 'after');
+  const t = $('#toggle'); t.classList.toggle('isAfter', m === 'after');
   $$('#toggle button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
-  const on = $(`#toggle button[data-m="${m}"]`);
-  t.style.setProperty('--tw', on.offsetWidth + 'px'); t.style.setProperty('--tx', (on.offsetLeft - 4) + 'px');
-  if (!silent) render(true);
+  if (!silent) { render(true); $('#stage').scrollTo({ top: 0, behavior: 'smooth' }); }
 }
 $$('#toggle button').forEach(b => b.onclick = async () => {
   if (b.dataset.m === 'after' && !S.A) { if (S.busy) return toast('One moment, still reading the sites…'); await optimize(); return; }

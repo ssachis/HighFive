@@ -291,7 +291,7 @@ h4{font-weight:600;font-size:14px;margin-bottom:10px}
 .toggle button{position:relative;z-index:1;border:0;background:none;padding:9px 16px;border-radius:10px;font:500 14px var(--sans);color:var(--muted);transition:color .25s}
 .toggle button.on{color:#fff}
 .toggle .thumb{position:absolute;top:4px;bottom:4px;left:4px;width:var(--tw,80px);transform:translateX(var(--tx,0));border-radius:10px;background:var(--ink);transition:transform .45s cubic-bezier(.3,1.4,.5,1),width .45s,background .3s;box-shadow:0 6px 16px -6px rgba(10,20,60,.5)}
-.toggle.after .thumb{background:var(--blue)}
+.toggle.isAfter .thumb{background:var(--blue)}
 .toggle .spark{display:inline-block;transition:transform .4s}
 .toggle button:hover .spark{transform:rotate(90deg) scale(1.2)}
 .logs{border:1px solid var(--line);background:#fff;border-radius:12px;padding:9px 13px;font:12.5px var(--mono);color:var(--muted)}
@@ -366,7 +366,7 @@ h4{font-weight:600;font-size:14px;margin-bottom:10px}
 .f.site input{background:#f4f1ff;border-color:#ddd4ff}
 .mode.live{color:var(--blue-2);border-color:#ddd4ff;background:var(--blue-soft)}
 .dash .progressTop i,.progressTop i{background:var(--grad)}
-.toggle.after .thumb{background:linear-gradient(90deg,var(--c2),var(--c3),var(--c4))}
+.toggle.isAfter .thumb{background:linear-gradient(90deg,var(--c2),var(--c3),var(--c4))}
 .kpi b.good{background:linear-gradient(90deg,var(--c2),var(--c3));-webkit-background-clip:text;background-clip:text;color:transparent}
 .dash .board li.you{background:#f6f3ff}
 .dash .board li.you .bar2 i{background:var(--grad)}
@@ -456,3 +456,10 @@ h4{font-weight:600;font-size:14px;margin-bottom:10px}
 .brand .word{display:inline-flex;align-items:center;font:600 18px/1 var(--sans);letter-spacing:-.025em;color:#1f2430;height:26px;padding-top:2px}
 .brand .word b{font-weight:600;background:none;-webkit-background-clip:initial;background-clip:initial;color:#8a91a5;margin-left:0;padding-right:0;letter-spacing:-.025em}
 .brand:hover .word b{color:#5f6680}
+/* v17: toggle on its own row, sized by CSS (two equal halves), can't overlap anything */
+.tbar{display:flex;justify-content:center;margin:-4px 0 18px}
+.toggle{display:grid;grid-template-columns:1fr 1fr;width:min(360px,100%)}
+.toggle button{padding:10px 14px;white-space:nowrap}
+.toggle .thumb{width:calc(50% - 4px);transform:none;transition:transform .45s cubic-bezier(.3,1.4,.5,1),background .3s}
+.toggle.isAfter .thumb{transform:translateX(100%)}
+.dright{gap:8px}
