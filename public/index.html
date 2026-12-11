@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 <header class="top">
@@ -41,110 +41,74 @@
   </div>
 </section>
 
-<!-- ============ STAGE: full-screen before / after ============ -->
+<!-- ============ RESULTS: dashboard + Before/After toggle ============ -->
 <section class="stage" id="stage" hidden>
-  <div class="layer before" id="layerB">
-    <div class="teaser"><small>Today</small>← Slide to see how AI sees you now</div>
-    <div class="inner">
-      <div class="lhead"><span class="pill">Today</span><span class="lsite" id="bSite"></span></div>
-      <div class="hero">
-        <div class="heroNum" id="bHero">…</div>
-        <div class="heroCap" id="bCap">Asking AI with live web search…</div>
-        <div class="rivals" id="bRivals"></div>
+  <div class="dash">
+    <div class="dhead">
+      <div class="who">
+        <div class="avatar" id="avatar">W</div>
+        <div><div class="dsite"><span id="dSite">waveforyou.co</span> <span class="youtag">You</span></div><div class="dq" id="dQ"></div></div>
       </div>
-      <div class="tiles">
-        <div class="tile"><span>AI can read your homepage</span><b id="bT2">–</b></div>
-        <div class="tile"><span>Ready for AI</span><b id="bT3">–</b></div>
-        <div class="tile"><span>5 AI shoppers pick you</span><b id="bT4">–</b><i class="minihands" id="bHands"></i></div>
+      <div class="dright">
+        <div class="toggle" id="toggle"><i class="thumb"></i><button data-m="before" class="on">Before</button><button data-m="after">After HighFive <span class="spark">✦</span></button></div>
+        <button class="logs" id="logsBtn">&lt;/&gt; Logs</button>
       </div>
     </div>
-  </div>
+    <div class="progressTop" id="rankProg"><i></i></div>
 
-  <div class="layer after" id="layerA">
-    <div class="teaser" id="aTeaser"><small>With HighFive</small>Slide to fix your site →</div>
-    <div class="inner">
-      <div class="lhead"><span class="pill">With HighFive</span><span class="lsite" id="aSite"></span></div>
-      <div class="hero">
-        <div class="heroNum" id="aHero">←</div>
-        <div class="heroCap" id="aCap">Slide to fix your site.</div>
-        <div class="rivals" id="aNote"></div>
-      </div>
-      <div class="tiles">
-        <div class="tile"><span>AI can read your homepage</span><b id="aT2">–</b></div>
-        <div class="tile"><span>Ready for AI</span><b id="aT3">–</b></div>
-        <div class="tile"><span>5 AI shoppers pick you</span><b id="aT4">–</b><i class="minihands" id="aHands"></i></div>
-      </div>
+    <div class="kpis">
+      <div class="kpi"><span>Mentioned in AI answers</span><b id="k1">–</b><em id="k1d"></em></div>
+      <div class="kpi"><span>5 AI shoppers pick you</span><b id="k2">–</b><em id="k2d"></em></div>
+      <div class="kpi"><span>Ready for AI</span><b id="k3">–</b><em id="k3d"></em></div>
+      <div class="kpi"><span>Words AI can read on your homepage</span><b id="k4">–</b><em id="k4d"></em></div>
     </div>
-  </div>
 
-  <div class="divider" id="divider">
-    <div class="knob" id="knob"><span>‹</span><span>›</span></div>
-    <div class="hint" id="hint">Slide to fix</div>
-  </div>
-
-  <div class="progressTop" id="rankProg"><i></i></div>
-  <button class="detailsBtn" id="detailsBtn">See why, and what to fix <b>↑</b></button>
-
-  <!-- DETAILS drawer: plain language first, logs for developers -->
-  <aside class="sheet" id="sheet">
-    <div class="grab" id="sheetClose" title="Close"></div>
-    <nav class="stabs" id="stabs">
-      <button data-p="pTop" class="on">Who AI recommends</button>
-      <button data-p="pWhy">Why not you</button>
-      <button data-p="pFix">What to fix</button>
-      <button data-p="pProof">Before vs after</button>
-      <button data-p="pLogs" class="logsBtn">&lt;/&gt; See logs</button>
-    </nav>
-    <div class="spanes">
-      <div class="spane on" id="pTop"><div class="rankbig" id="rankBig"></div><ol class="board" id="board"></ol><p class="fine" id="rankMeta"></p></div>
-
-      <div class="spane" id="pWhy">
+    <div class="grid2">
+      <div class="card">
+        <div class="chead"><h3>Who AI recommends</h3><span class="meta" id="rankMeta"></span></div>
+        <ol class="board" id="board"></ol>
+      </div>
+      <div class="card">
+        <div class="chead"><h3 id="fixTitle">Why AI skips you</h3><span class="meta" id="fixMeta"></span></div>
         <ul class="plain" id="whyList"></ul>
-        <h4 class="subh">What the 5 AI shoppers said</h4>
-        <div class="quotes" id="quotes"></div>
-      </div>
-
-      <div class="spane" id="pFix">
-        <div id="fixEmpty" class="fine">Slide the divider to the left and HighFive writes your fixes.</div>
         <div id="fixBody" hidden>
-          <h4 class="subh" style="margin-top:0">What HighFive will change on your site</h4>
           <ul class="fixcards" id="fixCards"></ul>
           <div class="facts" id="facts"></div>
-          <div class="actions">
-            <button class="go small" id="rerun">Re-test with my answers</button>
-            <button class="ghost" id="rescan">I added these to my site → check again</button>
-          </div>
+          <div class="actions"><button class="go small" id="rerun">Re-test with my answers</button><button class="ghost" id="rescan">I updated my site → check again</button></div>
         </div>
+        <button class="go wide" id="optimizeBtn">Fix my site <b>→</b></button>
       </div>
+    </div>
 
-      <div class="spane" id="pProof">
-        <div class="runs" id="runs"></div>
-        <p class="honest"><b>What this proves.</b> The 5 AI shoppers read your real page and choose, so a better result after you update your site is a real change in whether AI <i>chooses</i> you. Whether AI search <i>finds</i> you also depends on it re-reading your site, so HighFive asks the same questions again every week.</p>
-        <button class="ghost" id="copyReport">Copy weekly report for Oasis</button>
-      </div>
+    <div class="card">
+      <div class="chead"><h3>What 5 AI shoppers said</h3><span class="meta" id="shopMeta"></span></div>
+      <div class="shoppers" id="shoppers"></div>
+    </div>
+    <p class="honest">"Mentioned in AI answers" updates after AI search re-reads your site, so HighFive re-asks the same questions every week. The other numbers change as soon as the fixes are on your page. <button class="link" id="copyReport">Copy weekly report for Oasis</button></p>
+  </div>
 
-      <!-- for developers -->
-      <div class="spane logs" id="pLogs">
+  <!-- developer logs -->
+  <aside class="sheet" id="sheet">
+    <div class="grab" id="sheetClose" title="Close"></div>
+    <div class="spanes">
+      <div class="spane on logs" id="pLogs">
         <div class="cols">
           <div><h4>Raw HTML AI crawlers get · before</h4><div class="bots" id="botsL"></div><div class="browser"><div class="chrome"><i></i><i></i><i></i><span id="urlL"></span></div><pre id="viewL"></pre></div></div>
-          <div><h4>After fixes <span class="meta" id="scoreDelta"></span></h4><div class="bots" id="botsR"></div><div class="browser"><div class="chrome"><i></i><i></i><i></i><span id="urlR"></span></div><pre id="viewR"><span class="nil">Slide the divider to optimize first.</span></pre></div></div>
+          <div><h4>After fixes <span class="meta" id="scoreDelta"></span></h4><div class="bots" id="botsR"></div><div class="browser"><div class="chrome"><i></i><i></i><i></i><span id="urlR"></span></div><pre id="viewR"><span class="nil">Run "Fix my site" first.</span></pre></div></div>
         </div>
-        <h4 class="subh">Checks vs your top 5</h4>
-        <div class="matrix" id="matrix"></div>
+        <h4 class="subh">Checks vs your top 5</h4><div class="matrix" id="matrix"></div>
         <h4 class="subh">Code <span class="meta" id="confirmLeft"></span></h4>
         <div class="tabs" id="fixTabs"></div>
         <div class="code"><textarea id="fixText" spellcheck="false"></textarea><button class="copy" id="copyFix">Copy</button></div>
         <p class="where" id="fixWhere"></p>
-        <div class="cols">
-          <div><h4>Shoppers · before</h4><div class="hands" id="handsL"></div><div class="agents" id="agentsL"></div></div>
-          <div><h4>Shoppers · after</h4><div class="hands" id="handsR"></div><div class="agents" id="agentsR"></div></div>
-        </div>
+        <h4 class="subh">Runs</h4><div class="runs" id="runs"></div>
+        <div class="cols"><div><h4>Shoppers · before</h4><div class="hands" id="handsL"></div><div class="agents" id="agentsL"></div></div><div><h4>Shoppers · after</h4><div class="hands" id="handsR"></div><div class="agents" id="agentsR"></div></div></div>
       </div>
     </div>
   </aside>
 </section>
 
 <div class="toast" id="toast"></div>
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>
