@@ -1,6 +1,6 @@
 <p align="center"><img src="public/logo.png" alt="HighFive" width="220"></p>
 
-# ✋ HighFive
+# HighFive
 
 **When AI shops for your customers, does it pick you?**
 
@@ -95,9 +95,8 @@ Files:
 
 ## Team
 
-- _Name, role_
-- _Name, role_
-- _Name, role_
+- Sachi Singh, Software Engineer
+- Puneet Tulsiani, Software Developer
 
 ## Links
 
