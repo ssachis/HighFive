@@ -377,3 +377,23 @@ h4{font-weight:600;font-size:14px;margin-bottom:10px}
 .avatar{background:var(--grad)}
 .presets button:hover{border-color:var(--c3);color:var(--c3)}
 .link{color:var(--c3)}
+
+/* ================= v11: AI ranking chart ================= */
+.chart{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;align-items:end;height:300px;padding:8px 4px 0;margin-bottom:10px}
+.col{display:flex;flex-direction:column;align-items:center;height:100%;min-width:0}
+.col .val{font:600 15px var(--sans);letter-spacing:-.01em;margin-bottom:6px;white-space:nowrap}
+.col .cbar{position:relative;flex:1;width:100%;max-width:64px;display:flex;align-items:flex-end;justify-content:center;border-radius:12px;background:repeating-linear-gradient(180deg,transparent 0 23px,#f1f3f8 23px 24px)}
+.col .cbar i{display:block;width:100%;height:var(--h);border-radius:12px 12px 6px 6px;background:#1d2333;animation:grow .9s cubic-bezier(.2,.9,.2,1.1) both;transform-origin:bottom}
+@keyframes grow{from{height:0}to{height:var(--h)}}
+.col.you .bar i{background:var(--grad)}
+.col.you .val{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.col .cbar .zero{position:absolute;left:0;right:0;bottom:0;height:34%;border:2px dashed #d9d2ff;border-radius:12px;background:rgba(241,239,255,.6);animation:fadein .6s .5s both}
+.col img{width:26px;height:26px;border-radius:7px;margin-top:10px;background:#f1f3f8;box-shadow:0 0 0 1px var(--line)}
+.col .nm{font-size:12.5px;font-weight:500;margin-top:6px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.col .rk{font:11.5px var(--mono);color:var(--faint)}
+.col.you .nm{color:var(--blue-2)}
+.col:hover .bar i{filter:brightness(1.15)}
+.dash .board{display:none}
+.dash .board.show{display:block}
+.shop .p img{width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:5px}
+@media (max-width:900px){.chart{gap:6px;height:220px}.col .val{font-size:12px}}

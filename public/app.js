@@ -160,7 +160,7 @@ function resetDash(you) {
   $('#dSite').textContent = h; $('#avatar').textContent = (h[0] || '?').toUpperCase();
   $('#dQ').textContent = '“' + S.question + '”';
   ['k1', 'k2', 'k3', 'k4'].forEach(k => { $('#' + k).textContent = '–'; $('#' + k).className = ''; delete $('#' + k).dataset.v; $('#' + k + 'd').textContent = ''; $('#' + k + 'd').className = ''; });
-  $('#board').innerHTML = ''; $('#whyList').innerHTML = ''; $('#fixBody').hidden = true; $('#optimizeBtn').hidden = false; $('#optimizeBtn').disabled = true;
+  $('#board').innerHTML = ''; $('#chart').innerHTML = ''; $('#whyList').innerHTML = ''; $('#fixBody').hidden = true; $('#optimizeBtn').hidden = false; $('#optimizeBtn').disabled = true;
   $('#optimizeBtn').innerHTML = 'Fix my site <b>→</b>'; $('#fixTitle').textContent = 'Why AI skips you'; $('#fixMeta').textContent = '';
   $('#shoppers').innerHTML = Array.from({ length: 5 }, () => '<div class="shop wait"></div>').join(''); $('#shopMeta').textContent = '';
   $('#viewR').innerHTML = '<span class="nil">Run "Fix my site" first.</span>'; $('#botsR').innerHTML = '';
@@ -241,6 +241,23 @@ function renderRank(j) {
     <span class="nm"><b>${esc(you ? host(r.domain) : r.name)}</b><small>${esc(r.domain)}${r.topRate ? ` · first pick ${pct(r.topRate)}` : ''}</small></span>
     <span class="bar2"><i style="width:${(r.mentionRate / max) * 100}%"></i></span><span class="pct">${pct(r.mentionRate)}</span></li>`;
   $('#board').innerHTML = top.map((r, i) => row(r, i)).join('') + '<li class="sep"></li>' + row(y, 6, true);
+  renderChart(top, y, j.status === 'running');
+}
+const fav = d => `https://www.google.com/s2/favicons?domain=${encodeURIComponent(d)}&sz=64`;
+// AI ranking as columns: who AI recommends, and where you are
+function renderChart(top, y, running) {
+  const cols = [...top.slice(0, 5).map(r => ({ ...r, you: false })), { ...y, name: host(y.domain), you: true }];
+  const max = Math.max(0.2, ...cols.map(c => c.mentionRate || 0));
+  const el = $('#chart'); const first = !el.children.length;
+  el.innerHTML = cols.map((c, i) => {
+    const h = Math.max(c.mentionRate ? 6 : 0, (c.mentionRate || 0) / max * 100);
+    return `<div class="col ${c.you ? 'you' : ''}">
+      <div class="val">${c.you && !c.mentionRate ? (running ? '…' : 'Not mentioned') : pct(c.mentionRate)}</div>
+      <div class="cbar"><i style="--h:${h}%;animation-delay:${first ? i * 90 : 0}ms"></i>${c.you && !c.mentionRate && !running ? '<span class="zero"></span>' : ''}</div>
+      <img src="${fav(c.domain)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
+      <div class="nm">${esc(c.you ? 'You' : c.name)}</div>
+      <div class="rk">${c.you ? (c.rank ? '#' + c.rank : 'not ranked') : '#' + (i + 1)}</div></div>`;
+  }).join('');
 }
 
 // ---------- CHOSEN ----------
@@ -265,7 +282,7 @@ function renderShoppers(shop, sites) {
   $('#shoppers').innerHTML = shop.res.map((r, i) => {
     const miss = r.choice !== 'you' && r.missing?.you;
     return `<div class="shop ${r.choice === 'you' ? 'me' : ''}" style="animation:pop .4s ${i * 70}ms both"><span class="e">${r.persona.emoji}</span><b>${esc(r.persona.name)}</b>
-      <div class="p">picked ${esc(pickName(r, sites))}</div><q>${esc((r.reasons || [])[0] || '')}</q>${miss ? `<div class="miss">Why not you: ${esc(r.missing.you)}</div>` : ''}</div>`;
+      <div class="p">${r.choice !== 'none' ? `<img src="${fav(r.choice === 'you' ? S.you.host : (sites.find(s => s.id === r.choice)?.host || ''))}" alt="">` : ''}picked ${esc(pickName(r, sites))}</div><q>${esc((r.reasons || [])[0] || '')}</q>${miss ? `<div class="miss">Why not you: ${esc(r.missing.you)}</div>` : ''}</div>`;
   }).join('');
 }
 
