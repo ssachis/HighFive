@@ -8,6 +8,7 @@ The prototype's server logic, moved to Base44 as code.
 | `GET /api/scan` → `scan()` | backend function `scanSite` | #2 |
 | `POST /api/agents` → `runAgents()` | backend function `runAgents` (5 × `InvokeLLM`) | #3 |
 | `POST /api/fixes` → `makeFixes()` | backend function `makeFixes` (1 × `InvokeLLM` + templates) | #4 |
+| "Copy weekly report" button | backend function `weeklyRecheck` (+ posts to Oasis) | #8 |
 
 ## Deploy
 
@@ -34,6 +35,17 @@ const api = {
 Depending on the SDK version, `invoke` may return the JSON wrapped as `{ data }`.
 
 Extra inputs (all optional): `brand` (Brand id, saved on Scan/Run/Fix), `save: false` (don't store), and for `runAgents`, `personas: 1` (run one agent while testing, to save credits).
+
+## Weekly re-check + Oasis (issue #8)
+
+`weeklyRecheck({ url, competitors: [url, url], question, brand? })` re-scans the 3 sites, asks the 5 AI shoppers again (saved as a `Run` labelled "Weekly · live"), compares with the previous live run for that site, and returns `report`: the same text as the "Copy weekly report" button, e.g. `Picked by AI shoppers: 1/5 → 4/5`.
+
+Oasis can't fetch URLs, so HighFive pushes the report to Oasis through its REST API:
+
+1. In Oasis, create a teammate "HighFive" in a room connected to your Slack. Instructions: *"When a HighFive weekly report arrives, post it to the team, say in one line why we're losing (from 'Still missing'), and ask whether to draft new fixes. Never suggest or ship fixes until a person approves."*
+2. Oasis → Settings → API: create a key. Find the room id (`GET /organizations/{org_id}/rooms`) and the teammate's id.
+3. Add Base44 secrets `OASIS_API_KEY`, `OASIS_ROOM_ID` and `OASIS_AGENT_ID`.
+4. Call `weeklyRecheck` once a week. Each call posts the report into the room and mentions the teammate. `{ notify: false }` skips posting.
 
 ## Rules kept from the prototype (TEAM.md)
 
