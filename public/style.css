@@ -14,6 +14,8 @@ h1,h2,h3{margin:0;font-weight:400}
 /* header */
 .top{position:sticky;top:0;z-index:20;display:flex;justify-content:space-between;align-items:center;padding:14px 28px;background:rgba(245,247,251,.82);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
 .brand{font-weight:600;font-size:16.5px;letter-spacing:-.01em;display:flex;gap:8px;align-items:center}
+.brand .mark{height:26px;width:auto;display:block;transition:transform .25s ease}
+.brand:hover .mark{transform:translateY(-2px)}
 .hand{display:inline-block;transform-origin:70% 80%}
 .brand:hover .hand{animation:wave .8s ease}
 @keyframes wave{25%{transform:rotate(-14deg)}50%{transform:rotate(10deg)}75%{transform:rotate(-6deg)}}
