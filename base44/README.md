@@ -39,7 +39,7 @@ Extra inputs (all optional): `brand` (Brand id, saved on Scan/Run/Fix), `save: f
 
 ## Rank (issue #15)
 
-`rankSite({ question, you, total = 100 })` writes `total / 5` question variants, asks each one 5 times to `InvokeLLM` **with** `add_context_from_internet: true` using the prototype's `RANK_INSTRUCTIONS`, parses the `BRANDS:` line and scores brands with the prototype's `parseBrands` + `summarize`. It returns the same JSON as `GET /api/rank/:id` with `status: "done"` (or `"error"` if no answer came back) and saves a `RankRun`. Credit-heavy: test with `total: 20`. It stops starting new calls after ~250 s, to stay inside Base44's 5-minute limit. Skipped calls count as failed.
+`rankSite({ question, you, total = 100 })` writes `total / 5` question variants, asks each one 5 times to `InvokeLLM` **with** `add_context_from_internet: true` using the prototype's `RANK_INSTRUCTIONS`, parses the `BRANDS:` line and scores brands with the prototype's `parseBrands` + `summarize`. It returns the same JSON as `GET /api/rank/:id` with `status: "done"` (or `"error"` if no answer came back) and saves a `RankRun`. Credit-heavy: test with `total: 20`. It stops starting new calls after ~250 s, to stay inside Base44's 5-minute limit. Skipped calls count as failed. It also returns `rows` (every brand, sorted), so the page can merge its batches of 20 exactly. Temporary errors (429, timeouts, 5xx) are retried twice, after 2 s and 5 s, with 5 calls at a time. If Base44's monthly integration credits run out (HTTP 402), it stops at once, keeps the answers it already has and sets `creditsExhausted: true`.
 
 ## Weekly re-check + Oasis (issue #8)
 
