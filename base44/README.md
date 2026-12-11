@@ -4,11 +4,12 @@ The prototype's server logic, moved to Base44 as code.
 
 | Prototype (`server.js`) | Base44 | Issue |
 |---|---|---|
-| localStorage runs | entities `Brand`, `Competitor`, `Scan`, `Run`, `Fix` (`entities/`) | #1 |
+| localStorage runs | entities `Brand`, `Competitor`, `Scan`, `Run`, `Fix`, `RankRun` (`entities/`) | #1, #15 |
 | `GET /api/scan` → `scan()` | backend function `scanSite` | #2 |
 | `POST /api/agents` → `runAgents()` | backend function `runAgents` (5 × `InvokeLLM`) | #3 |
 | `POST /api/fixes` → `makeFixes()` | backend function `makeFixes` (1 × `InvokeLLM` + templates) | #4 |
-| "Copy weekly report" button | backend function `weeklyRecheck` (+ posts to Oasis) | #8 |
+| `POST /api/rank` + polling → `startRank()` / `summarize()` | backend function `rankSite` (1 + ~100 × `InvokeLLM` **with web search**), one call, returns `status: "done"` | #15 |
+| "Copy weekly report" button | backend function `weeklyRecheck` (Rank top 5 → scan → agents, + posts to Oasis) | #8 |
 
 ## Deploy
 
@@ -36,9 +37,13 @@ Depending on the SDK version, `invoke` may return the JSON wrapped as `{ data }`
 
 Extra inputs (all optional): `brand` (Brand id, saved on Scan/Run/Fix), `save: false` (don't store), and for `runAgents`, `personas: 1` (run one agent while testing, to save credits).
 
+## Rank (issue #15)
+
+`rankSite({ question, you, total = 100 })` writes `total / 5` question variants, asks each one 5 times to `InvokeLLM` **with** `add_context_from_internet: true` using the prototype's `RANK_INSTRUCTIONS`, parses the `BRANDS:` line and scores brands with the prototype's `parseBrands` + `summarize`. It returns the same JSON as `GET /api/rank/:id` with `status: "done"` (or `"error"` if no answer came back) and saves a `RankRun`. Credit-heavy: test with `total: 20`. It stops starting new calls after ~250 s, to stay inside Base44's 5-minute limit. Skipped calls count as failed.
+
 ## Weekly re-check + Oasis (issue #8)
 
-`weeklyRecheck({ url, competitors: [url, url], question, brand? })` re-scans the 3 sites, asks the 5 AI shoppers again (saved as a `Run` labelled "Weekly · live"), compares with the previous live run for that site, and returns `report`: the same text as the "Copy weekly report" button, e.g. `Picked by AI shoppers: 1/5 → 4/5`.
+`weeklyRecheck({ url, question, brand?, rankTotal = 20 })` runs Rank (20 answers), re-scans you + the **top 5** competitors (skipping any it can't read), asks the 5 AI shoppers again (saved as a `Run` labelled "Weekly · live"), compares with the previous live run for that site, and returns `report`: the same text as the "Copy weekly report" button, starting with `Found: X% of N AI answers mention you` and `AI recommends instead: …`.
 
 Oasis can't fetch URLs, so HighFive pushes the report to Oasis through its REST API:
 

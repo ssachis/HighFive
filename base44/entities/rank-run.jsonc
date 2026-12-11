@@ -1,0 +1,26 @@
+// One Rank run (issue #15): ~100 AI answers with web search → which brands AI recommends.
+// First six fields are the ones from #15; the rest keep the full summary so it can be re-shown.
+{
+  "name": "RankRun",
+  "type": "object",
+  "properties": {
+    "brand": { "type": "string", "description": "Brand id" },
+    "question": { "type": "string" },
+    "total": { "type": "number", "description": "Answers asked for" },
+    "done": { "type": "number", "description": "Answers finished (including failed)" },
+    "top5": { "type": "array", "items": { "type": "object" }, "description": "{domain, name, mentionRate, topRate, avgPos, cited}" },
+    "you": { "type": "object", "description": "The brand's own row: {domain, name, mentionRate, topRate, avgPos, cited, rank}" },
+
+    "site": { "type": "string", "description": "URL entered as 'you'" },
+    "youDomain": { "type": "string" },
+    "failed": { "type": "number" },
+    "questions": { "type": "array", "items": { "type": "string" } },
+    "brandsSeen": { "type": "number" },
+    "status": { "type": "string", "enum": ["done", "error"] },
+    "error": { "type": "string" },
+    "lastError": { "type": "string" },
+    "model": { "type": "string" },
+    "ms": { "type": "number", "description": "How long the run took" }
+  },
+  "required": ["question"]
+}
