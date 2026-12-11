@@ -15,7 +15,7 @@ const ok = (name, fn) => { try { fn(); console.log('  ✓', name); } catch (e) {
 
 // ---------- mocked web ----------
 const HTML_GOOD = `<!doctype html><html><head><title>Wave &amp; Co | Shorts analytics</title>
-<meta name="description" content="Wave shows creators why some YouTube Shorts beat others, with retention and hook analysis.">
+<meta name="description" content="Wave shows creators why some YouTube Shorts beat others, with each creator&#x27;s retention and hook analysis.">
 <meta property="og:description" content="OG desc">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","name":"Wave"},{"@type":"FAQPage","mainEntity":[]}]}</script>
 </head><body><h1>Know why your Shorts win</h1><h2>Features</h2><h3>Frequently asked questions</h3>
@@ -144,6 +144,7 @@ console.log('\nscanSite vs prototype scan()');
       assert.deepEqual(JSON.parse(JSON.stringify(strip(b.json))), JSON.parse(JSON.stringify(strip(a))));
     });
   }
+  { const g = await proto.scan('good.test'); ok("hex entities decoded in description", () => assert.match(g.description, /each creator's retention/)); }
   ok('saves one Scan per call with the issue #1 fields', () => {
     assert.equal(created.Scan.length, urls.length);
     for (const k of ['site', 'score', 'checks', 'agentView', 'blockedBots', 'scannedAt']) assert.ok(k in created.Scan[0], k);
