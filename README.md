@@ -1,6 +1,8 @@
-# AgentReady
+# ✋ HighFive
 
-**See when AI recommends your competitor. Fix your site so AI picks you. Prove it.**
+**When AI shops for your customers, does it pick you?**
+
+See when AI recommends your competitor. Fix your site so AI picks you. Prove it. Win all 5 AI shoppers and you get a high five.
 
 Built at **Madison Avenue: The Media and Advertising Hackathon** (localhost:nyc × Plug and Play × Base44), December 11, 2026.
 Track: **Ads After Search**, helping brands get seen inside AI answers and shopping agents.
@@ -16,16 +18,16 @@ Shoppers are asking AI assistants what to buy instead of searching. To be recomm
 
 Most brands fail one or both, and never find out. Existing tools give a readiness score or a visibility dashboard, but don't show proof that a change actually made AI pick the brand.
 
-## What AgentReady does
+## What HighFive does
 
-AgentReady runs a simple loop: **See → Compare → Fix → Prove.**
+HighFive runs a simple loop: **See → Compare → Fix → Prove.**
 
 | Step | What happens |
 |---|---|
 | **1. See: what AI sees** | Fetches the live page without JavaScript, the way many AI crawlers read it, and shows it next to the page a person sees. Flags what's missing: price, product details, clear answers, structured data. |
-| **2. Compare: who AI picks** | Ten AI shopper agents, each with a different need (budget, athlete, gift, fast shipping…), read the brand's page and competitors' pages in shuffled order. Each picks one product and explains why. |
+| **2. Compare: who AI picks** | Five AI shopper agents, each with a different need (Budget shopper, In a hurry, Careful comparer, Autopilot agent, Best-fit matcher), read the brand's page and competitors' pages in shuffled order. Each picks one product and explains why. |
 | **3. Fix: make it AI-ready** | Writes what the agents were missing: an AI-readable product summary, FAQ answers, structured data (JSON-LD) and `llms.txt`. Checks that AI crawlers are allowed. Never invents facts; anything unverified is marked `[CONFIRM]`. |
-| **4. Prove: before vs. after** | Re-runs the same shoppers, competitors and model on the fixed page and shows the change, for example "picked 2 of 10 → 7 of 10", with every agent's reasoning saved and clickable. |
+| **4. Prove: before vs. after** | Re-runs the same shoppers, competitors and model on the fixed page and shows the change, for example "picked 0 of 5 → 5 of 5", with every agent's reasoning saved and clickable. |
 
 An **Oasis** agent brings the results to where teams work, in Slack or WhatsApp. It reports wins and losses, explains why the brand is losing, asks a person to approve each fix, and re-checks every week.
 
@@ -54,9 +56,9 @@ An **Oasis** agent brings the results to where teams work, in Slack or WhatsApp.
 - **Everything is inspectable.** Each agent's input and full answer is saved and can be opened.
 - **No invented claims.** Generated fixes only use facts from the brand's own page; anything else is flagged `[CONFIRM]`.
 
-## What AgentReady does *not* claim
+## What HighFive does *not* claim
 
-- **It does not guarantee placement in ChatGPT or any AI search.** Real AI search depends on crawling, search ranking and what other sites say about a brand, which takes days to weeks. AgentReady makes a site findable and choosable, then tracks real AI answers over time.
+- **It does not guarantee placement in ChatGPT or any AI search.** Real AI search depends on crawling, search ranking and what other sites say about a brand, which takes days to weeks. HighFive makes a site findable and choosable, then tracks real AI answers over time.
 - **The shopper agents are a simulation.** They show how an AI would choose *if* it reads the pages. Whether test winners also rise in real AI answers is what our weekly tracking is designed to measure.
 
 ## Demo
@@ -71,7 +73,23 @@ An **Oasis** agent brings the results to where teams work, in Slack or WhatsApp.
 - **Real-answer tracking:** weekly checks of real AI answers for each brand's key questions, to measure whether test winners also win in real answers.
 - **Pre-test before publishing:** A/B test new pages and product listings on AI shoppers before going live.
 - **AI ad intelligence:** show where a brand already wins for free and where paying for AI ads (such as ChatGPT ads) would make a difference.
-- **Agency mode:** run AgentReady for many brands at once.
+- **Agency mode:** run HighFive for many brands at once.
+
+## Run the prototype
+
+```
+cd HighFive
+cp .env.example .env    # add OPENAI_API_KEY or ANTHROPIC_API_KEY for real LLM agents
+node server.js          # Node 18+, no packages to install
+```
+
+Open http://localhost:4321. Without a key, the agents are rule-based stand-ins, and the badge in the top-right says so. On a Mac you can double-click `start.command` instead.
+
+Files:
+- `server.js`: the scanner, the 5 agents and the fix writer
+- `public/`: the 5-step UI
+- `BASE44.md`: how each part moves into Base44
+- `TEAM.md`: who owns what today
 
 ## Team
 
