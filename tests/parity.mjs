@@ -276,7 +276,8 @@ console.log('\nweeklyRecheck');
       if (name === 'rankSite') return { data: rankReply };
       if (name === 'scanSite') return { data: await scanOf(body.url === 'mid.test' ? 'http://mid.test' : body.url) };
       if (name === 'runAgents') return { data: { mode: 'llm', model: 'base44-default', runId: 'run_9',
-        results: ['you', 'you', 'c1', 'you', 'none'].map(choice => ({ choice })) } };
+        results: ['you', 'you', 'c1', 'you', 'none'].map((choice, i) => ({ choice, persona: { name: 'Shopper ' + i }, confidence: 90, reasons: ['r' + i],
+          missing: choice === 'you' ? {} : { you: i === 2 ? 'No FAQ' : '' } })) } };
     } },
     entities: { Run: { filter: async (q, sort, limit) => { filters.push({ q, sort, limit }); return [{ picked: 1, total: 5, score: 40, label: 'Before', created_date: '2026-12-04T10:00:00Z' }]; } } },
   } }) };
@@ -304,6 +305,10 @@ console.log('\nweeklyRecheck');
     assert.equal(r.json.needsApproval, true); assert.equal(r.json.picked, 3); assert.equal(r.json.runId, 'run_9'); assert.equal(r.json.rankId, 'rank_7');
     assert.deepEqual(r.json.found, { mentionRate: 0.15, answers: 20, rank: 4 });
   });
+  ok('returns each shopper\'s pick (as a site) and "why not you"', () => {
+    assert.deepEqual(r.json.agents.map(a => a.picked), ['js.test', 'js.test', 'good.test', 'js.test', 'nobody']);
+    assert.equal(r.json.agents[2].whyNotYou, 'No FAQ'); assert.equal(r.json.agents[0].whyNotYou, null);
+  });
   ok('no Oasis secrets -> nothing posted, says why', () => { assert.equal(r.json.oasis.posted, false); assert.equal(oasisPosts.length, 0); });
   globalThis.__env = { OASIS_API_KEY: 'k_test', OASIS_ROOM_ID: 'room-1', OASIS_AGENT_ID: 'agent-7' };
   const r2 = await weekly({ url: 'https://js.test/pricing?x=1', question: 'Best Shorts tool?' });
@@ -313,6 +318,8 @@ console.log('\nweeklyRecheck');
     assert.equal(p.url, 'https://api.joinoasis.com/api/v1/rooms/room-1/messages'); assert.equal(p.headers['X-API-Key'], 'k_test');
     assert.deepEqual(p.body.mentions, ['agent-7']); assert.ok(p.body.content.startsWith('✋ HighFive weekly report: js.test'));
     assert.match(p.body.content, /ask a person on the team to approve/); assert.match(p.body.idempotency_key, /^highfive-js\.test-\d{4}-\d{2}-\d{2}$/);
+    assert.ok(p.body.content.includes('Why the AI shoppers picked someone else:\n• Shopper 2 → good.test: No FAQ\n• Shopper 4 → nobody: r4'), p.body.content);
+    assert.ok(p.body.content.startsWith(r2.json.report + '\n\nWhy the AI shoppers'));
   });
   globalThis.__env = {};
   invoked.length = 0; rankReply = { status: 'error', error: 'Insufficient integration credits' };
