@@ -12,8 +12,24 @@ const store = {
 
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200); }
 
+// ---------- backend: prototype server or Base44 ----------
+// <meta name="base44-app-id"> set → call the Base44 backend functions (base44/functions/*).
+// Empty → call the prototype's /api routes (node server.js). Same inputs and outputs either way.
+const B44_APP_ID = document.querySelector('meta[name="base44-app-id"]')?.content.trim() || '';
+let b44client = null;
+async function b44() {
+  if (!b44client) { const { createClient } = await import('https://esm.sh/@base44/sdk'); b44client = createClient({ appId: B44_APP_ID }); }
+  return b44client;
+}
+async function invoke(name, body) {
+  const r = await (await b44()).functions.invoke(name, body);
+  const out = r && r.data !== undefined ? r.data : r;
+  if (out && out.error && !out.results && !out.checks && !out.jsonld) throw new Error(out.error);
+  return out;
+}
+
 // ---------- status ----------
-fetch('/api/status').then(r => r.json()).then(s => {
+(B44_APP_ID ? Promise.resolve({ provider: 'base44', model: 'Base44 InvokeLLM' }) : fetch('/api/status').then(r => r.json())).then(s => {
   state.status = s;
   const m = $('#mode');
   if (s.provider === 'offline') { m.textContent = 'offline agents (rule-based)'; m.title = 'Add OPENAI_API_KEY or ANTHROPIC_API_KEY to .env for real LLM agents'; }
@@ -37,7 +53,11 @@ $$('[data-goto]').forEach(b => b.onclick = () => unlock(b.dataset.goto));
 $$('#steps a').forEach(a => { if (a.dataset.step !== 'ask') a.classList.add('locked'); });
 
 // ---------- api ----------
-const api = {
+const api = B44_APP_ID ? {
+  scan: url => invoke('scanSite', { url }),
+  agents: body => invoke('runAgents', body),
+  fixes: body => invoke('makeFixes', body),
+} : {
   scan: url => fetch('/api/scan?url=' + encodeURIComponent(url)).then(r => r.json()),
   agents: body => fetch('/api/agents', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json()),
   fixes: body => fetch('/api/fixes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json()),
@@ -80,7 +100,8 @@ async function runShelf(sites, run) {
     </div>`).join('') + `<div class="site none" id="site-none"><span class="count">0</span><h3>None</h3><div class="t">Not enough info to recommend anyone</div><div class="tokens"></div></div>`;
   $('#agents').innerHTML = Array.from({ length: 5 }, () => '<div class="agent thinking">.</div>').join('');
 
-  const out = await api.agents(agentPayload(sites)).catch(err => ({ results: [], error: String(err) }));
+  // label/kind are stored on the Base44 Run entity (the prototype server ignores them)
+  const out = await api.agents({ ...agentPayload(sites), label: run.label, kind: run.kind }).catch(err => ({ results: [], error: String(err) }));
   const results = out.results || [];
   let mine = 0;
   const counts = {};
