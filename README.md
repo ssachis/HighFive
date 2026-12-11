@@ -1,3 +1,5 @@
+<p align="center"><img src="public/logo.png" alt="HighFive" width="220"></p>
+
 # ✋ HighFive
 
 **When AI shops for your customers, does it pick you?**
