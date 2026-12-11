@@ -6,7 +6,8 @@
 //    "Copy weekly report" button on the page (Found line first).
 //
 // Input:  { url, question, brand?, rankTotal? = 20, competitors? (only used if Rank fails), notify? = true }
-// Output: { report, found, picked, total, previous, score, gaps[], competitors[], oasis, runId, rankId, needsApproval: true }
+// Output: { report, found, agents[] (each shopper's pick + why not you), picked, total, previous, score, gaps[], competitors[],
+//           oasis, runId, rankId, needsApproval: true }. The Oasis message = report + why the shoppers picked someone else.
 // It never writes or ships fixes: Oasis must ask a person before suggesting new fixes.
 //
 // Oasis (optional): set these Base44 secrets and the report is posted into an Oasis room,
@@ -17,10 +18,11 @@ import { createClientFromRequest } from 'npm:@base44/sdk';
 
 const unwrap = r => (r && r.data !== undefined ? r.data : r);
 
-async function postToOasis(report, host) {
+async function postToOasis(report, host, why = []) {
   const key = Deno.env.get('OASIS_API_KEY'), room = Deno.env.get('OASIS_ROOM_ID'), agent = Deno.env.get('OASIS_AGENT_ID');
   if (!key || !room) return { posted: false, reason: 'OASIS_API_KEY / OASIS_ROOM_ID not set' };
-  const content = report + '\n\nBefore suggesting any new fixes, ask a person on the team to approve.';
+  const whyText = why.length ? '\n\nWhy the AI shoppers picked someone else:\n' + why.map(w => `• ${w.shopper} → ${w.picked}: ${w.reason}`).join('\n') : '';
+  const content = report + whyText + '\n\nBefore suggesting any new fixes, ask a person on the team to approve.';
   const r = await fetch(`https://api.joinoasis.com/api/v1/rooms/${room}/messages`, {
     method: 'POST',
     headers: { 'X-API-Key': key, 'Content-Type': 'application/json' },
@@ -70,14 +72,19 @@ Deno.serve(async (req) => {
       + (rank?.top5?.length ? `\nAI recommends instead: ${rank.top5.map(x => `${x.name} (${pct(x.mentionRate)})`).join(', ')}` : '')
       + `\nChosen by 5 AI shoppers: ${a.picked}/5 → ${picked}/5 (Weekly · live)\nReadiness: ${a.score} → ${you.score}/100\n\nNext check: in 7 days (same questions, after re-crawl).`;
     const gaps = (you.checks || []).filter(c => !c.ok).map(c => c.label);
+    // each shopper's pick and "why not you", so Oasis can explain why the brand is losing
+    const hostOf = id => id === 'you' ? you.host : (sites.find(s => s.id === id)?.name || 'nobody');
+    const agents = (out.results || []).map(r => ({ shopper: r.persona?.name, picked: hostOf(r.choice), confidence: r.confidence,
+      reasons: r.reasons || [], whyNotYou: r.choice === 'you' ? null : (r.missing?.you || null), ...(r.error ? { error: true } : {}) }));
+    const why = agents.filter(a => a.picked !== you.host && !a.error).map(a => ({ shopper: a.shopper, picked: a.picked, reason: a.whyNotYou || a.reasons[0] || 'no reason given' }));
 
     let oasis = { posted: false, reason: 'notify: false' };
     if (input.notify !== false) {
-      try { oasis = await postToOasis(report, you.host); } catch (e) { oasis = { posted: false, error: String(e?.message || e) }; }
+      try { oasis = await postToOasis(report, you.host, why); } catch (e) { oasis = { posted: false, error: String(e?.message || e) }; }
     }
 
     return Response.json({
-      report, found: y ? { mentionRate: y.mentionRate, answers: rank.done, rank: y.rank } : null,
+      report, found: y ? { mentionRate: y.mentionRate, answers: rank.done, rank: y.rank } : null, agents,
       picked, total, previous, score: you.score, gaps, competitors, oasis,
       runId: out.runId || null, rankId: rank?.id || null, model: out.model, needsApproval: true,
       ...(rank?.status === 'done' ? {} : { rankError: rank?.error || 'rank failed' }),
