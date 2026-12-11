@@ -404,11 +404,11 @@ h4{font-weight:600;font-size:14px;margin-bottom:10px}
 .brand .word{display:inline-flex;align-items:baseline;font-size:20px;line-height:1;letter-spacing:-.04em}
 .brand .word b{margin-left:-.01em;letter-spacing:-.04em;padding-right:.04em}
 /* each column takes the next step of the logo's bars: cyan → blue → violet → magenta */
-.chart .col:nth-child(1) .cbar i{background:linear-gradient(180deg,#7aeef6,#4fe3f0)}
-.chart .col:nth-child(2) .cbar i{background:linear-gradient(180deg,#7fb4ff,#4f8fff)}
-.chart .col:nth-child(3) .cbar i{background:linear-gradient(180deg,#8e95ff,#5b6cf6)}
-.chart .col:nth-child(4) .cbar i{background:linear-gradient(180deg,#ab8cfb,#8b5cf6)}
-.chart .col:nth-child(5) .cbar i{background:linear-gradient(180deg,#e88af7,#d24cf0)}
+.chart .col.c0 .cbar i{background:linear-gradient(180deg,#7aeef6,#4fe3f0)}
+.chart .col.c1 .cbar i{background:linear-gradient(180deg,#7fb4ff,#4f8fff)}
+.chart .col.c2 .cbar i{background:linear-gradient(180deg,#8e95ff,#5b6cf6)}
+.chart .col.c3 .cbar i{background:linear-gradient(180deg,#ab8cfb,#8b5cf6)}
+.chart .col.c4 .cbar i{background:linear-gradient(180deg,#e88af7,#d24cf0)}
 .chart .col .cbar i{box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
 .chart .col.you .cbar i{background:var(--grad);box-shadow:0 8px 24px -6px rgba(139,92,246,.6)}
 .chart .col.you .cbar .zero{border-color:#c9b8ff;background:linear-gradient(180deg,rgba(79,227,240,.08),rgba(228,71,240,.12))}
@@ -422,3 +422,27 @@ h4{font-weight:600;font-size:14px;margin-bottom:10px}
 .dq{max-width:100%}
 .dright{flex:0 0 auto;margin-left:auto}
 .stage{overflow-x:hidden}
+/* v14: interactive chart + real site icons */
+.chart{position:relative;padding-top:44px;height:340px;grid-template-rows:1fr auto}
+.ctabs{position:absolute;top:0;left:4px;display:flex;background:#f1f3f8;border-radius:10px;padding:3px;z-index:2}
+.ctabs button{border:0;background:none;padding:5px 11px;border-radius:8px;font:500 12.5px var(--sans);color:var(--muted)}
+.ctabs button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.col{position:relative;cursor:pointer;border-radius:14px;padding:0 2px;transition:transform .2s}
+.col:hover{transform:translateY(-3px)}
+.col .cbar i{transition:height .7s cubic-bezier(.2,.9,.2,1.1),filter .2s}
+.col.sel .cbar{box-shadow:0 0 0 3px #e7defe;border-radius:12px}
+.chart:has(.col.sel) .col:not(.sel):not(.you) .cbar i{opacity:.35}
+.col .tip{position:absolute;bottom:calc(100% - 30px);left:50%;transform:translate(-50%,6px);width:190px;padding:9px 11px;border-radius:11px;background:var(--ink);color:#fff;font:12px/1.4 var(--sans);text-align:center;opacity:0;pointer-events:none;transition:all .18s;z-index:5;box-shadow:0 10px 24px rgba(10,20,60,.3)}
+.col .tip b{color:#c9c2ff;font-weight:500}
+.col:hover .tip,.col:focus .tip{opacity:1;transform:translate(-50%,0)}
+.col:first-of-type .tip{left:0;transform:translate(0,6px)}.col:first-of-type:hover .tip{transform:none}
+.col.you .tip{left:auto;right:0;transform:translate(0,6px)}.col.you:hover .tip{transform:none}
+.compare{grid-column:1 / -1;min-height:40px;margin-top:6px}
+.hintc{font-size:12.5px;color:var(--faint)}
+.cmp{display:flex;align-items:center;gap:10px;font-size:13.5px;animation:rise .3s both}
+.cmp img{width:22px;height:22px;border-radius:6px}
+.cmpl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:12.5px;color:var(--muted);animation:rise .3s .05s both}
+.cmpl em{font-style:normal;padding:4px 9px;border-radius:99px;background:#fdeceb;color:#b4392f}
+.avatar.img{background:#fff;box-shadow:0 0 0 1px var(--line);overflow:hidden}
+.avatar img.av{width:30px;height:30px;object-fit:contain}
+.shop .p img{width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:5px}

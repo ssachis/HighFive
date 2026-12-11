@@ -141,6 +141,7 @@ $('#form').onsubmit = async e => {
       $('#rankMeta').textContent = ''; $('#rankProg').className = 'progressTop done'; S.busy = false; return;
     }
     S.you = { ...youScan, id: 'you', you: true };
+    $('#avatar').innerHTML = iconImg(S.you.host, 'av'); $('#avatar').classList.add('img');
     S.B.score = S.you.score; S.B.words = words(S.you); render();
     renderCrawl('L', S.you);
     const comps = await runRank(youInput);
@@ -149,6 +150,7 @@ $('#form').onsubmit = async e => {
     const unreadable = compScans.filter(s => !s.fetched).map(s => s.host);
     if (unreadable.length) toast(`${unreadable.join(', ')} block scanners, so they're skipped`);
     renderMatrix(); renderWhy();
+    if (S.chartData) renderChart(S.chartData.top, S.chartData.y, false);
     S.B.shop = await runShelf('L', S.sites, { label: 'Before', kind: 'live' });
     render();
     $('#optimizeBtn').disabled = false;
@@ -158,7 +160,7 @@ $('#form').onsubmit = async e => {
 
 function resetDash(you) {
   const h = host(you);
-  $('#dSite').textContent = h; $('#avatar').textContent = (h[0] || '?').toUpperCase();
+  $('#dSite').textContent = h; $('#avatar').textContent = (h[0] || '?').toUpperCase(); $('#avatar').classList.remove('img');
   $('#dQ').textContent = '“' + S.question + '”';
   ['k1', 'k2', 'k3', 'k4'].forEach(k => { $('#' + k).textContent = '–'; $('#' + k).className = ''; delete $('#' + k).dataset.v; $('#' + k + 'd').textContent = ''; $('#' + k + 'd').className = ''; });
   $('#board').innerHTML = ''; $('#chart').innerHTML = ''; $('#whyList').innerHTML = ''; $('#fixBody').hidden = true; $('#optimizeBtn').hidden = false; $('#optimizeBtn').disabled = true;
@@ -210,6 +212,7 @@ function render(flash) {
   // shoppers
   if (cur.shop) renderShoppers(cur.shop, after ? A.sites : S.sites);
   $('#shopMeta').textContent = after ? 'reading your page with the fixes' : 'reading the live pages';
+  renderCompare();
 }
 $('#optimizeBtn').onclick = async () => { if (S.A) return setMode('after'); await optimize(); };
 
@@ -245,20 +248,53 @@ function renderRank(j) {
   renderChart(top, y, j.status === 'running');
 }
 const fav = d => `https://www.google.com/s2/favicons?domain=${encodeURIComponent(d)}&sz=64`;
-// AI ranking as columns: who AI recommends, and where you are
+// Best icon for a domain: the icon the site declares, then common paths, then Google's favicon service.
+function iconsFor(d) {
+  const site = S.sites?.find(s => host(s.host) === host(d)) || (S.you && host(S.you.host) === host(d) ? S.you : null);
+  const h = host(d);
+  return [site?.icon, `https://${h}/apple-touch-icon.png`, `https://${h}/favicon.svg`, `https://${h}/favicon.ico`, fav(h)].filter(Boolean);
+}
+function iconImg(d, cls = '') {
+  const list = iconsFor(d);
+  return `<img class="${cls}" src="${esc(list[0])}" data-alt="${esc(list.slice(1).join('|'))}" alt="" loading="lazy" onerror="iconNext(this)">`;
+}
+window.iconNext = img => { const rest = (img.dataset.alt || '').split('|').filter(Boolean); if (!rest.length) { img.style.visibility = 'hidden'; return; } img.dataset.alt = rest.slice(1).join('|'); img.src = rest[0]; };
+// AI ranking as columns: hover for details, click a competitor to compare, switch Mentions / First pick
+S.metric = 'mentionRate'; S.sel = null;
 function renderChart(top, y, running) {
-  const cols = [...top.slice(0, 5).map(r => ({ ...r, you: false })), { ...y, name: host(y.domain), you: true }];
-  const max = Math.max(0.2, ...cols.map(c => c.mentionRate || 0));
-  const el = $('#chart'); const first = !el.children.length;
-  el.innerHTML = cols.map((c, i) => {
-    const h = Math.max(c.mentionRate ? 6 : 0, (c.mentionRate || 0) / max * 100);
-    return `<div class="col ${c.you ? 'you' : ''}">
-      <div class="val">${c.you && !c.mentionRate ? (running ? '…' : 'Not mentioned') : pct(c.mentionRate)}</div>
-      <div class="cbar"><i style="--h:${h}%;animation-delay:${first ? i * 90 : 0}ms"></i>${c.you && !c.mentionRate && !running ? '<span class="zero"></span>' : ''}</div>
-      <img src="${fav(c.domain)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
-      <div class="nm">${esc(c.you ? 'You' : c.name)}</div>
-      <div class="rk">${c.you ? (c.rank ? '#' + c.rank : 'not ranked') : '#' + (i + 1)}</div></div>`;
-  }).join('');
+  S.chartData = { top, y, running };
+  const m = S.metric;
+  const cols = [...top.slice(0, 5).map((r, i) => ({ ...r, you: false, i })), { ...y, name: host(y.domain), you: true, i: 5 }];
+  const max = Math.max(0.2, ...cols.map(c => c[m] || 0));
+  const el = $('#chart'); const first = !el.querySelector('.col');
+  el.innerHTML = `<div class="ctabs"><button data-m="mentionRate" class="${m === 'mentionRate' ? 'on' : ''}">Mentioned</button><button data-m="topRate" class="${m === 'topRate' ? 'on' : ''}">Picked first</button></div>` +
+    cols.map(c => {
+      const v = c[m] || 0, h = Math.max(v ? 6 : 0, v / max * 100);
+      const site = S.sites?.find(s => host(s.host) === host(c.domain));
+      const tip = c.you && !c.mentionRate ? `Not in any of the ${S.B.foundN || ''} AI answers` :
+        `In ${pct(c.mentionRate)} of AI answers · first pick in ${pct(c.topRate)}${c.avgPos ? ` · avg position ${c.avgPos}` : ''}${site ? ` · ready for AI ${site.score}/100` : ''}`;
+      return `<div class="col c${c.i} ${c.you ? 'you' : ''} ${S.sel === c.domain ? 'sel' : ''}" data-d="${esc(c.domain)}" tabindex="0">
+        <div class="tip">${esc(tip)}${!c.you && site ? '<br><b>Click to compare</b>' : ''}</div>
+        <div class="val">${c.you && !v ? (running ? '…' : (m === 'mentionRate' ? 'Not mentioned' : '0%')) : pct(v)}</div>
+        <div class="cbar"><i style="--h:${h}%;animation-delay:${first ? c.i * 90 : 0}ms"></i>${c.you && !v && !running ? '<span class="zero"></span>' : ''}</div>
+        ${iconImg(c.domain)}
+        <div class="nm">${esc(c.you ? 'You' : c.name)}</div>
+        <div class="rk">${c.you ? (c.rank ? '#' + c.rank : 'not ranked') : '#' + (c.i + 1)}</div></div>`;
+    }).join('') + `<div class="compare" id="compare"></div>`;
+  $$('#chart .ctabs button').forEach(b => b.onclick = () => { S.metric = b.dataset.m; const d = S.chartData; renderChart(d.top, d.y, d.running); });
+  $$('#chart .col').forEach(c => c.onclick = () => { if (c.classList.contains('you')) return; S.sel = S.sel === c.dataset.d ? null : c.dataset.d; const d = S.chartData; renderChart(d.top, d.y, d.running); });
+  renderCompare();
+}
+function renderCompare() {
+  const box = $('#compare'); if (!box) return;
+  const them = S.sel && S.sites?.find(s => host(s.host) === host(S.sel));
+  if (!S.sel) { box.innerHTML = S.sites?.length > 1 ? '<span class="hintc">Tap a competitor to see what they have that you don\'t.</span>' : ''; return; }
+  if (!them) { box.innerHTML = `<span class="hintc">We couldn't read ${esc(S.sel)}, so there's nothing to compare.</span>`; return; }
+  const youSite = S.mode === 'after' && S.fixed ? S.fixed : S.you;
+  const mine = Object.fromEntries(youSite.checks.map(c => [c.id, c.ok]));
+  const has = them.checks.filter(c => c.ok && !mine[c.id]).map(c => (PLAIN[c.id]?.good || c.label));
+  box.innerHTML = `<div class="cmp">${iconImg(them.host, 'ci')}<div><b>${esc(host(them.host))}</b> is ready for AI: ${them.score}/100 · you: ${youSite.score}/100</div></div>` +
+    (has.length ? `<div class="cmpl"><span>They have it, you don't:</span>${has.map(t => `<em>${esc(t)}</em>`).join('')}</div>` : `<div class="cmpl"><span>You match them on every check.</span></div>`);
 }
 
 // ---------- CHOSEN ----------
@@ -283,7 +319,7 @@ function renderShoppers(shop, sites) {
   $('#shoppers').innerHTML = shop.res.map((r, i) => {
     const miss = r.choice !== 'you' && r.missing?.you;
     return `<div class="shop ${r.choice === 'you' ? 'me' : ''}" style="animation:pop .4s ${i * 70}ms both"><span class="e">${r.persona.emoji}</span><b>${esc(r.persona.name)}</b>
-      <div class="p">${r.choice !== 'none' ? `<img src="${fav(r.choice === 'you' ? S.you.host : (sites.find(s => s.id === r.choice)?.host || ''))}" alt="">` : ''}picked ${esc(pickName(r, sites))}</div><q>${esc((r.reasons || [])[0] || '')}</q>${miss ? `<div class="miss">Why not you: ${esc(r.missing.you)}</div>` : ''}</div>`;
+      <div class="p">${r.choice !== 'none' ? iconImg(r.choice === 'you' ? S.you.host : (sites.find(s => s.id === r.choice)?.host || '')) : ''}picked ${esc(pickName(r, sites))}</div><q>${esc((r.reasons || [])[0] || '')}</q>${miss ? `<div class="miss">Why not you: ${esc(r.missing.you)}</div>` : ''}</div>`;
   }).join('');
 }
 

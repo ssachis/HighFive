@@ -68,6 +68,9 @@ function parseHtml(html) {
     .replace(/<(script|style|noscript|svg|template)[\s\S]*?<\/\1>/gi, ' ');
   const text = strip(body);
   return {
+    // the site's own icon: apple-touch-icon first (largest), then any rel=icon
+    icons: (html.match(/<link\b[^>]*>/gi) || []).map(attrs).filter(l => /icon/i.test(l.rel || '') && l.href)
+      .sort((a, b) => (/apple/i.test(b.rel) - /apple/i.test(a.rel)) || ((parseInt(b.sizes) || 0) - (parseInt(a.sizes) || 0))).map(l => l.href),
     title, description: meta('description'), ogTitle: meta('og:title'), ogDescription: meta('og:description'),
     jsonld, types: [...types], h1, heads, text,
   };
@@ -156,6 +159,7 @@ async function scan(rawUrl) {
 
   return {
     url: u.href, host: u.host, fetched: page.ok, status: page.status, error: page.error || null, ms: page.ms,
+    icon: (() => { try { return p.icons[0] ? new URL(p.icons[0], page.finalUrl || u.href).href : ''; } catch (_) { return ''; } })(),
     title: p.title, description: p.description, h1: p.h1[0] || '', types: p.types,
     checks, score, blockedBots: blocked, agentView, scannedAt: new Date().toISOString(),
   };
