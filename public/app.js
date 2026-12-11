@@ -104,7 +104,11 @@ async function runRank(you) {
     return fb;
   }
   renderRank(job);
-  return job.top5.map(r => r.domain);
+  if (job.done && job.failed === job.done) {
+    $('#board').insertAdjacentHTML('afterbegin', `<li class="locked" style="display:block;margin-bottom:8px">Every AI call failed: ${esc(job.lastError || 'unknown error')}</li>`);
+    toast('Rank failed: check your API key or quota');
+  } else if (job.failed) toast(`${job.failed} of ${job.done} AI answers failed: ${String(job.lastError || '').slice(0, 80)}`);
+  return job.top5.length ? job.top5.map(r => r.domain) : (FALLBACK[you.replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0]] || []);
 }
 
 function renderRank(j) {
