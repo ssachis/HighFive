@@ -475,3 +475,10 @@ h4{font-weight:600;font-size:14px;margin-bottom:10px}
 .qlist summary::before{content:'▸ ';}.qlist[open] summary::before{content:'▾ '}
 .qlist ol{margin:8px 0 0;padding-left:20px;line-height:1.7}
 .qlist:empty{display:none}
+/* v21: toggle sits in the top-right with ⤓ and Logs, same height, no focus ring */
+.dright{display:flex;align-items:center;gap:8px}
+.dright .toggle{width:200px;padding:3px;border-radius:12px;height:40px}
+.dright .toggle button{padding:0 10px;font-size:13.5px;height:34px;outline:none}
+.dright .toggle .thumb{top:3px;bottom:3px;left:3px;width:calc(50% - 3px);border-radius:9px}
+.toggle button:focus-visible{box-shadow:none}
+.dright .logs{height:40px;display:inline-flex;align-items:center}
