@@ -486,3 +486,12 @@ h4{font-weight:600;font-size:14px;margin-bottom:10px}
 .presets .demo{border:1px solid #ddd4ff;background:#fff;color:var(--blue-2);border-radius:99px;padding:8px 16px;font:500 13.5px var(--sans);transition:all .2s}
 .presets .demo:hover:not(:disabled){background:var(--grad);color:#fff;border-color:transparent;transform:translateY(-1px)}
 .presets .demo:disabled{opacity:.45;cursor:default}
+
+/* Wordmark matches the logo: "HighFive" in one solid colour and weight (no grey "Five").
+   Hero: gradient text only paints inside its box, and with line-height:1 the tail of the
+   italic "y" in "you?" fell outside it and was cut off. Give the box room below without
+   moving the layout, and a little more space above the paragraph. */
+.brand .word{color:#111318;font-weight:700}
+.brand .word b,.brand:hover .word b{color:inherit;font-weight:700}
+.brief h1 em,.type-phrase > span{padding-bottom:.24em;margin-bottom:-.24em}
+.brief h1 + .sub{margin-top:30px}
